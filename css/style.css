@@ -1168,6 +1168,17 @@ input.crm-invalido{border-color:var(--vermelho);outline:1px solid var(--vermelho
 .crm-inline{margin-top:6px;}
 .crm-inline-form{border:1px solid var(--cinza-200);background:var(--cinza-100);border-radius:var(--radius);padding:10px 12px;margin-top:6px;display:flex;flex-direction:column;gap:8px;}
 .crm-acoes-form{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;}
+/* Campo com "+ Nova/Novo" ao lado (criar conta ou contacto sem sair da oportunidade). */
+.crm-campo-novo{display:flex;align-items:flex-end;gap:6px;min-width:0;}
+.crm-campo-novo>label{flex:1;min-width:0;}
+.crm-campo-novo>.btn{margin-bottom:6px;white-space:nowrap;flex-shrink:0;}
+.crm-campo-novo>.btn:disabled{opacity:.45;cursor:default;}
+/* Em ecrãs estreitos o botão passa para baixo do campo, para este não ficar apertado. */
+@media (max-width:520px){.crm-campo-novo{flex-direction:column;align-items:stretch;gap:0;}.crm-campo-novo>label{flex:none;margin-bottom:3px;}}
+/* Janela aberta por cima de outra (Crm.abrirPorCima) — a de baixo fica como estava. */
+.modal-backdrop.modal-por-cima{z-index:70;background:rgba(15,30,50,0.35);}
+.modal-por-cima .modal{width:min(640px,94vw);border:1px solid var(--cinza-300);}
+.modal-por-cima .modal-header{cursor:default;}
 /* Funil (parâmetros) */
 .crm-funil-tipo{border:1px solid var(--cinza-200);border-radius:var(--radius);padding:12px 14px;margin-bottom:14px;background:var(--branco);}
 .crm-funil-head{display:flex;gap:14px;align-items:center;flex-wrap:wrap;}

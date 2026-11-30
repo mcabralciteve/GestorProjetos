@@ -197,6 +197,7 @@ const Crm = {
   // diálogos) a janela não se guarda, mas guarda a que estava por baixo.
   pilha: [], vistaAtual: null, _voltando: false,
   abrir(titulo, html, largo, vista) {
+    this.fecharPorCima();
     if (!this._voltando) this.pilha = Navegacao.aoAbrir(this.pilha, this.vistaAberta(), vista || null);
     App.abrirModal(titulo, html, { largo: !!largo });
     this.vistaAtual = vista ? Object.assign({}, vista, { titulo }) : null;
@@ -231,8 +232,30 @@ const Crm = {
   },
   // Guardar/Cancelar: se se chegou aqui vindo de outra janela, regressa a ela; senão fecha.
   fecharOuVoltar() { if (this.pilha.length) this.voltar(); else App.fecharModal(); },
-  aoFecharModal() { this.pilha = []; this.vistaAtual = null; },
+  aoFecharModal() { this.fecharPorCima(); this.pilha = []; this.vistaAtual = null; },
   corpo() { return App.els.modalCorpo; },
+  // Janela aberta POR CIMA da atual, sem a substituir — para criar algo a meio de um formulário sem perder o que lá está
+  // preenchido. Há no máximo uma. Devolve o corpo da janela (a "raiz" do formulário); fecha com ✕, clicando fora ou fecharPorCima().
+  sobreposta: null,
+  abrirPorCima(titulo, html) {
+    this.fecharPorCima();
+    const fundo = document.createElement('div');
+    fundo.className = 'modal-backdrop aberto modal-por-cima';
+    fundo.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-label="${escapeAttr(titulo)}">
+      <div class="modal-header"><span>${escapeHtml(titulo)}</span><button type="button" class="btn-icon" data-por-cima-fechar aria-label="Fechar">✕</button></div>
+      <div class="modal-body">${html}</div></div>`;
+    let sujo = false;
+    ['input', 'change'].forEach(tipo => fundo.addEventListener(tipo, ev => { if (ev.isTrusted) sujo = true; }));
+    fundo.addEventListener('click', ev => {
+      if (ev.target !== fundo && !ev.target.closest('[data-por-cima-fechar]')) return;
+      if (sujo && !confirm('Tens alterações por guardar nesta janela. Fechar mesmo e perder o que escreveste?')) return;
+      this.fecharPorCima();
+    });
+    document.body.appendChild(fundo);
+    this.sobreposta = fundo;
+    return fundo.querySelector('.modal-body');
+  },
+  fecharPorCima() { if (this.sobreposta) { this.sobreposta.remove(); this.sobreposta = null; } },
   vazioHtml(msg) { return `<p class="hint" style="padding:12px 0;">${escapeHtml(msg)}</p>`; },
   // Texto de pesquisa: tira acentos/maiúsculas para "textil" encontrar "Têxtil".
   _n(s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); },
@@ -967,11 +990,11 @@ const Crm = {
   abrirOportunidade(id, contaPre) {
     const tipos = this.tiposAtivos();
     if (!tipos.length) { App.toast('Define primeiro os tipos de oportunidade em Configurações → Funil CRM.'); return; }
-    if (!this.d.contas.length) { App.toast('Cria primeiro uma conta (cliente).'); return; }
     const op = id ? this.idx.op.get(id) : null;
     if (id && !op) return;
     const filtroTipo = this.filtros.op.tipoId;
-    const o = op || {
+    // "o" é o rascunho do formulário (uma cópia): mexer na etapa ou na conta e fechar sem guardar não altera a oportunidade.
+    const o = op ? Object.assign({}, op) : {
       id: null, conta_id: contaPre || '', contacto_id: null, tipo_id: this.idx.tipo.get(filtroTipo) ? filtroTipo : CrmLogica.tipoPorDefeito(tipos).id,
       etapa_id: '', titulo: '', descricao: '', valor_estimado: 0, data_prevista_fecho: null,
       responsavel_id: this.meuRecursoId(), origem: '', referencia_giaf: '', motivo_perda_id: null, motivo_perda_notas: '', projeto_id: null
@@ -982,10 +1005,16 @@ const Crm = {
     const html = `
       <div class="row-2">
         <label><span class="rotulo-campo"><span class="obrig">*</span> Título</span><input type="text" id="opTitulo" value="${escapeAttr(o.titulo)}" placeholder="Ex.: Projeto de eficiência energética"></label>
-        <label><span class="rotulo-campo"><span class="obrig">*</span> Conta</span><select id="opConta">${this.opcoes(this.contasOrdenadas(), o.conta_id, c => c.nome, 'Seleciona…')}</select></label>
+        <div class="crm-campo-novo">
+          <label><span class="rotulo-campo"><span class="obrig">*</span> Conta</span><select id="opConta">${this.opcoes(this.contasOrdenadas(), o.conta_id, c => c.nome, 'Seleciona…')}</select></label>
+          <button type="button" class="btn" id="opNovaConta" title="Criar uma conta sem sair desta oportunidade">+ Nova</button>
+        </div>
       </div>
       <div class="row-2">
-        <label>Contacto principal <select id="opContacto"></select></label>
+        <div class="crm-campo-novo">
+          <label>Contacto principal <select id="opContacto"></select></label>
+          <button type="button" class="btn" id="opNovoContacto">+ Novo</button>
+        </div>
         <label>Tipo <select id="opTipo"${op ? ' disabled title="O tipo não se altera depois de criada (cada tipo tem as suas etapas)."' : ''}>${this.opcoes(tipos, o.tipo_id, t => t.nome)}</select></label>
       </div>
       <div class="row-2">
@@ -1022,9 +1051,13 @@ const Crm = {
     const m = this.corpo();
     const selConta = m.querySelector('#opConta'), selContacto = m.querySelector('#opContacto');
     const selTipo = m.querySelector('#opTipo'), selEtapa = m.querySelector('#opEtapa'), selMotivo = m.querySelector('#opMotivo');
-    const preencherContactos = () => {
+    const bNovoContacto = m.querySelector('#opNovoContacto');
+    const preencherContactos = escolhido => {
       const lista = this.d.contactos.filter(c => c.conta_id === selConta.value).sort((a, b) => a.nome.localeCompare(b.nome, 'pt'));
-      selContacto.innerHTML = this.opcoes(lista, o.contacto_id, c => c.nome + (c.cargo ? ' — ' + c.cargo : ''), lista.length ? 'Sem contacto principal' : 'Esta conta não tem contactos');
+      selContacto.innerHTML = this.opcoes(lista, escolhido, c => c.nome + (c.cargo ? ' — ' + c.cargo : ''),
+        !selConta.value ? 'Escolhe primeiro a conta' : (lista.length ? 'Sem contacto principal' : 'Esta conta não tem contactos'));
+      bNovoContacto.disabled = !selConta.value;
+      bNovoContacto.title = selConta.value ? 'Criar um contacto nesta conta, sem sair desta oportunidade' : 'Escolhe primeiro a conta';
     };
     const preencherEtapas = () => {
       const etapas = CrmLogica.etapasDoTipo(this.d.etapas, selTipo.value);
@@ -1041,11 +1074,24 @@ const Crm = {
       const e = this.idx.etapa.get(selEtapa.value);
       m.querySelector('#opPerdaWrap').style.display = e && e.categoria === 'perdida' ? '' : 'none';
     };
-    selConta.addEventListener('change', () => { o.contacto_id = null; preencherContactos(); });
+    selConta.addEventListener('change', () => preencherContactos(null));
     selTipo.addEventListener('change', () => { o.etapa_id = ''; o.motivo_perda_id = null; preencherEtapas(); });
     selEtapa.addEventListener('change', () => { o.etapa_id = selEtapa.value; mostrarPerda(); });
-    preencherContactos();
+    preencherContactos(o.contacto_id);
     preencherEtapas();
+    // Criar a conta ou o contacto numa janela por cima: o resto do formulário fica como está e só se escolhe o que se criou.
+    // (O foco no campo depois de o mudar dá o valor novo a conhecer à guarda contra preenchimento automático.)
+    m.querySelector('#opNovaConta').addEventListener('click', () => this.criarContaPorCima(conta => {
+      selConta.innerHTML = this.opcoes(this.contasOrdenadas(), conta.id, c => c.nome, 'Seleciona…');
+      preencherContactos(null);
+      App._modalSujo = true;
+      selConta.focus();
+    }));
+    bNovoContacto.addEventListener('click', () => this.criarContactoPorCima(selConta.value, contacto => {
+      preencherContactos(contacto.id);
+      App._modalSujo = true;
+      selContacto.focus();
+    }));
     this.ligarPrevisaoOp(m, o, op);
     m.querySelector('#opGuardar').addEventListener('click', () => this.guardarOportunidadeDoForm(op, m));
     const bProj = m.querySelector('#opCriarProjeto');
@@ -1154,13 +1200,16 @@ const Crm = {
   ligarForm(raiz, { chave, existente, montar, aoFim, aoCancelar, confirmarEliminar }) {
     const msg = raiz.querySelector('[data-msg]');
     const botao = n => raiz.querySelector(`[data-acao-form="${n}"]`);
-    botao('guardar').addEventListener('click', async () => {
+    const bGuardar = botao('guardar');
+    bGuardar.addEventListener('click', async () => {
       const r = montar(this.lerCampos(raiz));
       if (typeof r === 'string') { msg.textContent = r; return; }
+      bGuardar.disabled = true;   // um duplo clique não grava duas vezes
       try {
         const gravada = await this.gravar(chave, r);
-        if (aoFim) aoFim(gravada);
+        if (aoFim) aoFim(gravada);   // pode redesenhar o formulário: por isso o botão se guarda antes
       } catch (err) { this.avisoErro(err); }
+      finally { bGuardar.disabled = false; }
     });
     botao('cancelar').addEventListener('click', () => (aoCancelar ? aoCancelar() : this.fecharOuVoltar()));
     const bEl = botao('eliminar');
@@ -1634,11 +1683,11 @@ const Crm = {
             <td>${ops.length}</td><td>${this.euro(ops.reduce((s, o) => s + (Number(o.valor_estimado) || 0), 0))}</td></tr>`;
         }).join('')}</tbody></table></div>` : this.vazioHtml(this.d.contas.length ? 'Nenhuma conta com estes filtros.' : 'Ainda não há contas. Cria a primeira em "+ Nova conta".')}`;
   },
-  abrirConta(id) {
-    const c = id ? this.idx.conta.get(id) : { id: null, nome: '', nif: '', setor: '', dimensao: '', morada: '', website: '', estado: 'prospeto', responsavel_id: this.meuRecursoId(), notas: '' };
-    if (id && !c) return;
-    const html = `
-      <div class="row-2">
+  novaConta() {
+    return { id: null, nome: '', nif: '', setor: '', dimensao: '', morada: '', website: '', estado: 'prospeto', responsavel_id: this.meuRecursoId(), notas: '' };
+  },
+  htmlFormConta(c) {
+    return `<div class="row-2">
         <label><span class="rotulo-campo"><span class="obrig">*</span> Nome</span><input type="text" id="ctNome" value="${escapeAttr(c.nome)}"></label>
         <label>NIF <input type="text" id="ctNif" value="${escapeAttr(c.nif || '')}" inputmode="numeric"></label>
       </div>
@@ -1655,7 +1704,32 @@ const Crm = {
         <label>Website <input type="text" id="ctWebsite" value="${escapeAttr(c.website || '')}" placeholder="https://…"></label>
       </div>
       <label>Notas <textarea id="ctNotas" rows="2">${escapeHtml(c.notas || '')}</textarea></label>
-      <span id="ctMsg" class="calc-line" style="border:none;display:block;margin-top:4px;color:var(--vermelho);"></span>
+      <span id="ctMsg" class="calc-line" style="border:none;display:block;margin-top:4px;color:var(--vermelho);"></span>`;
+  },
+  // Valida e grava o formulário da conta ("c" = a conta que se está a editar, ou novaConta()). Devolve a conta gravada;
+  // null se faltar algum dado, se a pessoa desistir (conta repetida) ou se a gravação falhar.
+  async gravarContaDoForm(raiz, c) {
+    const valor = sel => raiz.querySelector(sel).value.trim();
+    const nome = valor('#ctNome');
+    if (!nome) { raiz.querySelector('#ctMsg').textContent = 'O nome é obrigatório.'; return null; }
+    const nif = valor('#ctNif');
+    const dup = CrmLogica.duplicadoConta(this.d.contas, { nome, nif }, c.id);
+    if (dup && !confirm(`Já existe a conta "${dup.nome}" (mesmo NIF ou nome parecido). Guardar mesmo assim?`)) return null;
+    const nova = Object.assign({}, c, {
+      nome, nif, setor: valor('#ctSetor'), dimensao: valor('#ctDimensao'),
+      estado: valor('#ctEstado'), responsavel_id: valor('#ctResp') || null,
+      morada: valor('#ctMorada'), website: valor('#ctWebsite'), notas: valor('#ctNotas')
+    });
+    const botao = raiz.querySelector('#ctGuardar');
+    botao.disabled = true;   // um duplo clique não cria duas contas
+    try { return await this.gravar('contas', nova); }
+    catch (err) { this.avisoErro(err); return null; }
+    finally { botao.disabled = false; }
+  },
+  abrirConta(id) {
+    const c = id ? this.idx.conta.get(id) : this.novaConta();
+    if (id && !c) return;
+    const html = `${this.htmlFormConta(c)}
       <div class="crm-acoes-form">
         <button class="btn btn-primary" id="ctGuardar">${id ? 'Guardar' : 'Criar conta'}</button>
         ${id ? '<button class="btn btn-danger" id="ctEliminar">Eliminar</button>' : ''}
@@ -1664,19 +1738,9 @@ const Crm = {
     this.abrir(id ? `Conta — ${c.nome}` : 'Nova conta', html, true, id ? { chave: 'conta:' + id, rotulo: `Conta — ${c.nome}`, reabrir: () => this.abrirConta(id) } : null);
     const m = this.corpo();
     m.querySelector('#ctGuardar').addEventListener('click', async () => {
-      const msg = m.querySelector('#ctMsg');
-      const nome = m.querySelector('#ctNome').value.trim();
-      if (!nome) { msg.textContent = 'O nome é obrigatório.'; return; }
-      const nif = m.querySelector('#ctNif').value.trim();
-      const dup = CrmLogica.duplicadoConta(this.d.contas, { nome, nif }, id);
-      if (dup && !confirm(`Já existe a conta "${dup.nome}" (mesmo NIF ou nome parecido). Guardar mesmo assim?`)) return;
-      const nova = Object.assign({}, c, {
-        nome, nif, setor: m.querySelector('#ctSetor').value.trim(), dimensao: m.querySelector('#ctDimensao').value,
-        estado: m.querySelector('#ctEstado').value, responsavel_id: m.querySelector('#ctResp').value || null,
-        morada: m.querySelector('#ctMorada').value.trim(), website: m.querySelector('#ctWebsite').value.trim(), notas: m.querySelector('#ctNotas').value.trim()
-      });
+      const g = await this.gravarContaDoForm(m, c);
+      if (!g) return;
       try {
-        const g = await this.gravar('contas', nova);
         if (id) App.atualizarClienteDosProjetos([id], g.id, g.nome); // mudar o nome da conta atualiza o cliente dos seus projetos
         this.renderAtual();
         App.toast(id ? 'Conta guardada.' : 'Conta criada.');
@@ -1764,6 +1828,35 @@ const Crm = {
         return nova;
       }
     });
+  },
+  // ---------- Criar conta / contacto a meio de outro formulário (janela por cima) ----------
+  // Gravam logo na base de dados e entregam o que criaram a "aoCriar", que o escolhe no formulário que ficou por baixo.
+  criarContaPorCima(aoCriar) {
+    const c = this.novaConta();
+    const raiz = this.abrirPorCima('Nova conta', `${this.htmlFormConta(c)}
+      <div class="crm-acoes-form">
+        <button type="button" class="btn btn-primary" id="ctGuardar">Criar conta</button>
+        <button type="button" class="btn" id="ctCancelar">Cancelar</button>
+      </div>`);
+    raiz.querySelector('#ctCancelar').addEventListener('click', () => this.fecharPorCima());
+    raiz.querySelector('#ctGuardar').addEventListener('click', async () => {
+      const g = await this.gravarContaDoForm(raiz, c);
+      if (!g) return;
+      this.fecharPorCima();
+      this.renderAtual();
+      App.toast('Conta criada.');
+      aoCriar(g);
+    });
+    raiz.querySelector('#ctNome').focus();
+  },
+  criarContactoPorCima(contaId, aoCriar) {
+    if (!contaId) { App.toast('Escolhe primeiro a conta.'); return; }
+    const c = this.novoContacto(contaId);
+    const raiz = this.abrirPorCima('Novo contacto', this.htmlFormContacto(c, true) + this.botoesForm(false));
+    this.ligarFormContacto(raiz, c,
+      g => { this.fecharPorCima(); this.renderAtual(); App.toast('Contacto criado.'); aoCriar(g); },
+      () => this.fecharPorCima());
+    raiz.querySelector('[data-f="nome"]').focus();
   },
   // RGPD: exporta tudo o que a app guarda sobre este contacto (ficheiro JSON, descarregado no browser).
   exportarContacto(c) {
