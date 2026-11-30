@@ -305,7 +305,7 @@
               <label><span class="rotulo-campo">Tipo de projeto <span class="nota">(para a Previsão)</span></span>
                 <select id="projTipoProjeto"><option value="">Por classificar</option><option value="servicos">Serviços</option><option value="id">I&amp;D</option></select>
               </label>
-              <label class="check-ativo-projeto" style="align-self:end;padding-bottom:6px;" title="Projeto sem faturação ao cliente (ex.: I&D financiado): conta para o reconhecimento, não para a faturação prevista">
+              <label class="check-ativo-projeto" style="align-self:end;padding-bottom:6px;" title="Projeto sem faturação ao cliente: conta para o reconhecimento, não para a faturação. Nos projetos de I&amp;D sem faturas registadas considera-se sempre uma faturação mensal (valor ÷ meses).">
                 <input type="checkbox" id="projSemFaturacao"> Sem faturação ao cliente
               </label>
             </div>
@@ -1243,7 +1243,7 @@
     <div class="pagina-head">
       <h2>📈 Acompanhamento Financeiro</h2>
     </div>
-    <p class="pagina-sub">Evolução do proveito — Planeado (faturas previstas), Reconhecido (proveito pelo trabalho já feito, horas reais ÷ horas vendidas; no mês da data real de conclusão, o valor vendido inteiro) e Faturado (faturas emitidas). Só leitura, só Administrador. Um projeto só entra aqui se tiver Valor Vendido e Horas Vendidas definidos.</p>
+    <p class="pagina-sub">Evolução do proveito — Planeado (faturas previstas), Reconhecido (proveito pelo trabalho já feito, horas reais ÷ horas vendidas; no mês da data real de conclusão, o valor vendido inteiro) e Faturado (faturas emitidas). Nos projetos de I&amp;D sem faturas registadas, Planeado e Faturado usam uma faturação mensal estimada (valor do projeto ÷ meses). Só leitura, só Administrador. Um projeto só entra aqui se tiver Valor Vendido e Horas Vendidas definidos.</p>
     <div class="filters" style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-bottom:6px;">
       <label class="zoom-label">Período <select id="finPeriodo">
         <option value="6m">Últimos 6 meses</option><option value="12m">Últimos 12 meses</option>
@@ -1304,7 +1304,7 @@
       <div class="card" style="margin-bottom:14px;">
         <h3 style="margin-top:0;">Mapa mensal (k€) <span class="prev-sub">· meses passados a cinzento; o mês atual está assinalado</span></h3>
         <div class="table-scroll"><table class="prev-mapa" id="prevMapa"></table></div>
-        <p class="prev-sub" style="margin:8px 0 0;"><b>Realizado</b> = reconhecimento pelas horas registadas (valor vendido × horas ÷ horas vendidas; no mês da data de conclusão, o que faltar), como no Acompanhamento Financeiro, e faturas emitidas pelo mês de emissão. <b>Previsto</b> = valor por reconhecer repartido pelas horas que faltam no Gantt (€/h = valor vendido ÷ horas vendidas), nunca acima do que falta; o que não tem horas no Gantt reparte-se pelos dias úteis até ao fim do projeto (prazo ultrapassado: mês atual; sem data de fim: fica de fora); faturas por emitir, com as atrasadas no mês atual. Os projetos concluídos ou cancelados não têm reconhecimento previsto.<br>Custo da equipa = dias úteis (sem feriados) × 8 h × preço de custo atual de cada pessoa, férias incluídas, em meses inteiros. Margem dos projetos = receita das horas (registadas ou planeadas) − o custo dessas horas. Só custos com pessoas (sem subcontratação, materiais ou custos indiretos).</p>
+        <p class="prev-sub" style="margin:8px 0 0;"><b>Realizado</b> = reconhecimento pelas horas registadas (valor vendido × horas ÷ horas vendidas; no mês da data de conclusão, o que faltar), como no Acompanhamento Financeiro, e faturas emitidas pelo mês de emissão. Nos projetos de <b>I&amp;D</b> sem faturas registadas considera-se uma faturação mensal (valor do projeto ÷ meses): os meses passados contam como faturados. <b>Previsto</b> = valor por reconhecer repartido pelas horas que faltam no Gantt (€/h = valor vendido ÷ horas vendidas), nunca acima do que falta; o que não tem horas no Gantt reparte-se pelos dias úteis até ao fim do projeto (prazo ultrapassado: mês atual; sem data de fim: fica de fora); faturas por emitir, com as atrasadas no mês atual. Os projetos concluídos ou cancelados não têm reconhecimento previsto.<br>Custo da equipa = dias úteis (sem feriados) × 8 h × preço de custo atual de cada pessoa, férias incluídas, em meses inteiros. Margem dos projetos = receita das horas (registadas ou planeadas) − o custo dessas horas. Só custos com pessoas (sem subcontratação, materiais ou custos indiretos).</p>
       </div>
       <div class="card">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
@@ -1494,8 +1494,8 @@
 <script src="js/sugestao-gantt.js?v=20261130e"></script>
 <script src="js/progresso-logica.js?v=20261108a"></script>
 <script src="js/xlsx-estilo.js?v=20261106a"></script>
-<script src="js/previsao-logica.js?v=20261130a"></script>
-<script src="js/previsao.js?v=20261130b"></script>
+<script src="js/previsao-logica.js?v=20261130b"></script>
+<script src="js/previsao.js?v=20261130c"></script>
 <script src="js/registo-comercial.js?v=20261019a"></script>
 <script src="js/dashboard-ordem.js?v=20261023a"></script>
 <script src="js/navegacao.js?v=20261112a"></script>
@@ -1509,6 +1509,6 @@
 <script src="js/reunioes.js?v=20261126a"></script>
 <script src="js/licencas-logica.js?v=20261116a"></script>
 <script src="js/licencas.js?v=20261116b"></script>
-<script src="js/app.js?v=20261130g"></script>
+<script src="js/app.js?v=20261130h"></script>
 </body>
 </html>

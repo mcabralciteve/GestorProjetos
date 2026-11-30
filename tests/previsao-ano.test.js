@@ -135,3 +135,15 @@ test('ecrã: filtro por Área leva a parte realizada de cada equipa; 2027 não t
   assert.equal(L.total(seguinte[0].real.rec, anoSeguinte), 0);
   assert.ok(L.total(seguinte[0].rec.porMes, anoSeguinte) > 0);
 });
+
+test('ecrã: um projeto de I&D sem faturas leva a faturação mensal, mesmo marcado "sem faturação"', () => {
+  const { Previsao, S } = montar();
+  Object.assign(S.projetos.curso, { tipoProjeto: 'id', semFaturacao: true, faturas: [], valorVendido: 18000, dataInicio: '2026-01-01', dataFim: '2027-06-30' });
+  const linha = Previsao.calcular(HOJE, ANO).linhas.find(l => l.id === 'curso');
+  assert.equal(linha.faturacaoMensal, 1000);
+  assert.equal(linha.semFaturacao, false);
+  assert.equal(soma(linha.real.fat), 10000);              // janeiro a outubro
+  assert.equal(soma(linha.fat.porMes), 2000);             // novembro e dezembro
+  assert.equal(linha.fat.depois, 0);
+  assert.match(Previsao.pressupostos(linha, 0), /faturação mensal estimada de 1\s?000 € \(valor do projeto ÷ 18 meses\)/);
+});

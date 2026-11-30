@@ -11016,7 +11016,9 @@ const App = {
         const equipaId = recurso ? this.orgDoRecursoEm(recurso.id, r.data).equipaId : '';
         return { data: r.data, equipaId: equipaId || null, valor: parseFloat(r.horas) || 0 };
       });
-    const faturas = (p.faturas || []).map(f => ({
+    // I&D sem faturas registadas: a mesma faturação mensal estimada da Previsão.
+    const mensal = PrevisaoLogica.faturacaoMensalID(p, DateUtil.todayISO());
+    const faturas = mensal ? mensal.faturas : (p.faturas || []).map(f => ({
       dataPrevista: f.dataPrevista, valor: this.valorFatura(f, p), emitida: !!f.emitida, dataEmissao: f.dataEmissao || ''
     }));
     const dataConclusao = p.estado === 'Concluído' ? (p.dataConclusao || '') : '';

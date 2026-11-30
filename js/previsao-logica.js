@@ -204,6 +204,37 @@ const PrevisaoLogica = {
     return r;
   },
 
+  // ---------- Faturação dos projetos de I&D ----------
+  // Um projeto de I&D não tem faturas ao cliente: todos os meses segue um relatório com as horas. Considera-se uma faturação mensal
+  // igual ao valor do projeto a dividir pelos meses que dura (cada mês tocado pelas datas conta como um). Os meses já passados contam
+  // como faturados; o atual e os seguintes são previsão. Concluído com data real: o que falta entra no mês da conclusão; concluído sem
+  // data: ficam só os meses passados; cancelado: nada. Havendo faturas registadas no projeto, valem essas.
+  // Devolve { faturas: [{ dataPrevista, valor, emitida, dataEmissao }], valorMensal, meses } ou null (não se aplica).
+  faturacaoMensalID(p, hojeISO) {
+    if (p.tipoProjeto !== 'id' || (p.faturas || []).length || p.estado === 'Cancelado') return null;
+    const inicio = p.dataInicio || '', fim = p.dataFim || '';
+    if (!(p.valorVendido > 0) || !inicio || !fim || fim < inicio) return null;
+    const de = inicio.slice(0, 7), n = this.diffMeses(de, fim.slice(0, 7)) + 1;
+    if (!(n > 0) || n > 240) return null;
+    const mesHoje = hojeISO.slice(0, 7), valorMensal = p.valorVendido / n;
+    const concluido = p.estado === 'Concluído';
+    const fecho = concluido && p.dataConclusao ? p.dataConclusao.slice(0, 7) : '';
+    const linhas = [];
+    for (let i = 0; i < n; i++) {
+      const mes = this.addMeses(de, i);
+      if (fecho ? mes < fecho : (!concluido || mes < mesHoje)) linhas.push({ mes, valor: valorMensal, emitida: mes < mesHoje });
+    }
+    if (fecho) {
+      const falta = p.valorVendido - linhas.reduce((s, l) => s + l.valor, 0);
+      if (falta > 0.005) linhas.push({ mes: fecho, valor: falta, emitida: true });
+    }
+    const faturas = linhas.map(l => {
+      const dia = this.ultimoDiaDoMes(l.mes);
+      return { dataPrevista: dia, valor: l.valor, emitida: l.emitida, dataEmissao: l.emitida ? (dia > hojeISO ? hojeISO : dia) : '' };
+    });
+    return { faturas, valorMensal, meses: n };
+  },
+
   // Faturas por emitir de UM projeto, por mês. faturas: [{ dataPrevista, valor, emitida }]. As com data anterior ao mês atual
   // ficam no mês atual ("em atraso"); as que caem fora dos "meses" ficam de fora ("foraDoHorizonte"; "depois" = as posteriores ao
   // último desses meses); as sem data são "semData".
