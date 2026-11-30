@@ -49,6 +49,40 @@ const ReservaViatura = {
     return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   },
 
+  // A empresa/evento, a localidade, a distância e o nº de pessoas não são campos próprios do Mapa de Despesas nem do
+  // histórico: juntam-se à Justificação (a única célula de texto livre do modelo). "compor" e "decompor" são o inverso um
+  // do outro — é assim que um pedido já enviado volta a encher o formulário para ser alterado.
+  comporJustificacao({ texto, empresa, localidade, distanciaKm, numPessoas }) {
+    return `${texto} - Destino: ${empresa}, ${localidade}` + (distanciaKm ? ` - ${distanciaKm}km no total previsto` : '') +
+      (numPessoas >= 1 ? ` - ${numPessoas} ${numPessoas === 1 ? 'pessoa' : 'pessoas'} na viatura.` : '.');
+  },
+  // Lê a partir do fim. Pedidos antigos podem não ter destino, distância ou nº de pessoas: esses campos vêm vazios.
+  decomporJustificacao(justificacao) {
+    let resto = String(justificacao || '').trim();
+    const tirar = re => {
+      const m = resto.match(re);
+      if (!m) return '';
+      resto = resto.slice(0, m.index);
+      return m[1];
+    };
+    const numPessoas = tirar(/ - (\d+) pessoas? na viatura\.?$/);
+    const distanciaKm = tirar(/ - (\d+(?:[.,]\d+)?)km no total previsto\.?$/).replace(',', '.');
+    let empresa = '', localidade = '';
+    const marca = ' - Destino: ', i = resto.lastIndexOf(marca);
+    if (i >= 0) {
+      let destino = resto.slice(i + marca.length);
+      if (!numPessoas && !distanciaKm) destino = destino.replace(/\.$/, '');
+      resto = resto.slice(0, i);
+      // "Empresa, Localidade": separa na primeira vírgula, sem partir "Empresa, Lda" ou "Empresa, S.A.".
+      const partes = destino.split(', ');
+      let n = 1;
+      while (n < partes.length - 1 && /^(lda|s\.?a|unipessoal|limitada)\b/i.test(partes[n])) n++;
+      empresa = partes.slice(0, n).join(', ');
+      localidade = partes.slice(n).join(', ');
+    }
+    return { texto: resto, empresa, localidade, distanciaKm, numPessoas };
+  },
+
   // Troca o conteúdo da célula "endereco" no XML da folha, preservando o "s=" (estilo) que já lá
   // estiver — seja a célula vazia (<c r="H12" s="170"/>) ou já tiver conteúdo. "montar(sAttr)"
   // recebe o atributo de estilo pronto a colar (ex.: ' s="170"', ou '' se a célula não tiver
@@ -107,3 +141,4 @@ const ReservaViatura = {
     return `DFRH008_rev12_Mapa_despesas_${d}${m}${y}.xlsx`;
   }
 };
+if (typeof module !== 'undefined') module.exports = ReservaViatura;

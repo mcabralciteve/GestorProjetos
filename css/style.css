@@ -139,6 +139,10 @@ label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--cinz
 .rotulo-campo .nota{font-size:11px;color:var(--cinza-500);}
 /* Pedido de viatura: campos lado a lado alinham pela base, mesmo que uma legenda quebre linha. */
 #formReservaViatura .row-2{align-items:end;}
+/* Aviso de que o formulário está a alterar um pedido já enviado, e a linha respetiva no histórico. */
+.aviso-alteracao{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:10px 12px;margin-bottom:10px;border:1px solid #f59e0b;border-radius:var(--radius);background:rgba(245,158,11,.12);font-size:13px;font-weight:600;}
+.aviso-alteracao .hint{font-weight:400;margin:0;}
+.linha-em-alteracao td{background:rgba(245,158,11,.14);}
 
 .btn{
   background:var(--branco);

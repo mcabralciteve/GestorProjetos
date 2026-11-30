@@ -115,7 +115,8 @@ const Sync = {
     }
   },
 
-  // Mesmo padrão de "registos": histórico só de inserir/apagar, nunca reenviado depois de criado.
+  // Insere os novos, apaga os removidos e atualiza SÓ os pedidos alterados (um a um): nunca reenvia os restantes, para
+  // não passar por cima do que outra pessoa tenha mudado entretanto.
   async sincronizarReservasViatura(listaAntes, listaDepois) {
     listaAntes = listaAntes || [];
     listaDepois = listaDepois || [];
@@ -126,17 +127,24 @@ const Sync = {
       const { error } = await supabaseClient.from('reservas_viatura').delete().in('id', removidos);
       if (error) throw error;
     }
+    const paraLinha = r => ({
+      id: r.id, projeto_id: r.projetoId || null, projeto_nome: r.projetoNome,
+      requisitante_id: r.requisitanteId || null, requisitante_nome: r.requisitanteNome,
+      area: r.area, chefia: r.chefia || '', gestor: r.gestor || '', justificacao: r.justificacao,
+      data_pedido: r.dataPedido, data_inicio: r.dataInicio, hora_inicio: r.horaInicio,
+      data_fim: r.dataFim, hora_fim: r.horaFim, nome_ficheiro: r.nomeFicheiro, criado_em: r.criadoEm
+    });
     const novos = listaDepois.filter(r => !idsAntes.has(r.id));
     if (novos.length) {
-      const linhas = novos.map(r => ({
-        id: r.id, projeto_id: r.projetoId || null, projeto_nome: r.projetoNome,
-        requisitante_id: r.requisitanteId || null, requisitante_nome: r.requisitanteNome,
-        area: r.area, chefia: r.chefia || '', gestor: r.gestor || '', justificacao: r.justificacao,
-        data_pedido: r.dataPedido, data_inicio: r.dataInicio, hora_inicio: r.horaInicio,
-        data_fim: r.dataFim, hora_fim: r.horaFim, nome_ficheiro: r.nomeFicheiro, criado_em: r.criadoEm
-      }));
-      const { error } = await supabaseClient.from('reservas_viatura').insert(linhas);
+      const { error } = await supabaseClient.from('reservas_viatura').insert(novos.map(paraLinha));
       if (error) throw error;
+    }
+    const antesPorId = new Map(listaAntes.map(r => [r.id, JSON.stringify(paraLinha(r))]));
+    const alterados = listaDepois.map(paraLinha).filter(l => antesPorId.has(l.id) && antesPorId.get(l.id) !== JSON.stringify(l));
+    for (const { id, ...campos } of alterados) {
+      const { data, error } = await supabaseClient.from('reservas_viatura').update(campos).eq('id', id).select('id');
+      if (error) throw error;
+      if (!data || !data.length) throw new Error('o pedido de viatura que alteraste já não existe na base de dados.');
     }
   },
 
