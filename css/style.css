@@ -594,6 +594,39 @@ label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--cinz
 .modal-backdrop.aberto{display:flex;}
 .modal{background:var(--branco);border-radius:var(--radius-lg);min-width:340px;max-width:640px;box-shadow:var(--shadow-lg);}
 .modal.modal-largo{max-width:min(960px, 94vw);width:min(960px, 94vw);}
+/* "Sugerir Gantt" (js/sugestao-gantt.js) */
+#sgRaiz textarea{width:100%;font:12px/1.4 monospace;}
+#sgRaiz .sg-passo{margin:16px 0 6px;font-size:13px;}
+#sgRaiz .sg-ver{margin-top:6px;font-size:12px;}
+#sgRaiz .sg-ver summary{cursor:pointer;color:var(--cinza-700);}
+/* Dados do Projeto: horas do orçamento */
+.dp-orc{width:100%;border-collapse:collapse;font-size:11.5px;color:var(--cinza-700);}
+.dp-orc td{padding:3px 0;border-bottom:1px solid var(--cinza-200);vertical-align:top;}
+.dp-orc td:last-child{text-align:right;white-space:nowrap;padding-left:6px;}
+.dp-orc .dp-orc-quem{color:var(--cinza-500);font-size:11px;}
+.dp-orc tr.dp-orc-total td{font-weight:700;border-bottom:0;}
+#sgRaiz .sg-alerta{color:var(--vermelho);}
+.sg-caixa{border-left:3px solid var(--cinza-200);background:var(--cinza-100);border-radius:6px;padding:8px 10px;margin-bottom:8px;font-size:12px;color:var(--cinza-700);}
+.sg-caixa ul{margin:4px 0 0;padding-left:18px;}
+.sg-caixa.sg-erros{border-left-color:var(--vermelho);}
+.sg-caixa.sg-avisos{border-left-color:#d99a00;}
+.sg-tabela-wrap{overflow-x:auto;}
+.sg-tabela{width:100%;border-collapse:collapse;font-size:12px;}
+.sg-tabela th{text-align:left;font-weight:600;color:var(--cinza-500);padding:4px 6px;border-bottom:1px solid var(--cinza-200);white-space:nowrap;}
+.sg-tabela td{padding:5px 6px;border-bottom:1px solid var(--cinza-200);vertical-align:top;}
+.sg-tabela input,.sg-tabela select{font-size:12px;padding:3px 5px;}
+.sg-tabela .sg-nome{width:100%;min-width:190px;}
+.sg-tabela .sg-dias{width:58px;}
+.sg-tabela .sg-num{color:var(--cinza-500);white-space:nowrap;}
+.sg-tabela .sg-data{white-space:nowrap;padding-top:9px;}
+.sg-tabela .sg-nota{margin-top:3px;max-width:320px;}
+.sg-tabela .sg-resumo .sg-nome{font-weight:700;}
+.sg-tabela .sg-fora td{opacity:.45;}
+.sg-atr{display:flex;align-items:center;gap:4px;margin-bottom:4px;white-space:nowrap;}
+.sg-atr select{max-width:150px;}
+.sg-atr input{width:62px;}
+.sg-link{background:none;border:0;padding:0;color:var(--azul);cursor:pointer;font-size:11px;display:block;}
+.sg-botoes{display:flex;justify-content:space-between;gap:8px;margin-top:12px;flex-wrap:wrap;}
 .linha-sobreposta td{background:#fdecec;}
 /* Next step aberto/em curso cuja data prevista já passou (ver App.proximoPassoAtrasado) —
    Acompanhamento e Todos os Next Steps. */

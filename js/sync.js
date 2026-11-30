@@ -371,6 +371,8 @@ const Sync = {
     this.temPropostaLink = proj.data.length === 0 || 'proposta_link' in proj.data[0];
     this.temContaId = proj.data.length === 0 || 'conta_id' in proj.data[0];
     this.temOrcamentoBase = proj.data.length === 0 || 'orcamento_base' in proj.data[0];
+    // Horas copiadas do orçamento (supabase/projeto_horas_orcamento.sql): só a base de dados as escreve, a app nunca as envia.
+    this.temOrcamentoHoras = proj.data.length === 0 || 'orcamento_horas' in proj.data[0];
     this.temOrcprevProjetos = proj.data.length === 0 || 'orcprev_ref' in proj.data[0];
     this.temGestorIds = proj.data.length === 0 || 'gestor_ids' in proj.data[0];
     const projetos = {};
@@ -381,7 +383,7 @@ const Sync = {
         dataInicio: p.data_inicio, dataFim: p.data_fim, horasVendidas: Number(p.horas_vendidas) || 0,
         valorVendido: Number(p.valor_vendido) || 0, estado: p.estado, gestorId: p.gestor_id, equipaId: p.equipa_id || null, ativo: p.ativo !== false,
         gestorIds: PessoasLogica.gestoresDoProjeto({ gestorId: p.gestor_id, gestorIds: Array.isArray(p.gestor_ids) ? p.gestor_ids : [] }),
-        orcamentoBase: p.orcamento_base || null, orcprevRef: p.orcprev_ref || '',
+        orcamentoBase: p.orcamento_base || null, orcamentoHoras: p.orcamento_horas || null, orcprevRef: p.orcprev_ref || '',
         tipoProjeto: p.tipo_projeto || '', semFaturacao: !!p.sem_faturacao, propostaLink: p.proposta_link || '', contaId: p.conta_id || null,
         versao: p.atualizado_em || new Date().toISOString(), tarefas: [], faturas: [],
         pontosSituacao: [], proximosPassos: []

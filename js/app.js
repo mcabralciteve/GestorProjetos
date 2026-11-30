@@ -1534,6 +1534,7 @@ const App = {
     // Uma cópia não herda o orçamento do original: as faturas "por rubricas" ficam como valor fixo.
     copia.faturas.forEach(f => { if (f.tipo === 'rubricas') { f.valor = this.valorFatura(f, atual); f.tipo = 'valor'; f.rubricas = null; } f.id = crypto.randomUUID(); });
     copia.orcamentoBase = null;
+    copia.orcamentoHoras = null; // a cópia não está ligada a nenhuma oportunidade: as horas passam a escrever-se à mão
     copia.propostaLink = ''; // a proposta adjudicada é a do projeto original, não a da cópia
     delete copia._propostaLinkAlterada;
     // Pontos de situação e next steps são histórico de reuniões do projeto original — a cópia
@@ -5480,6 +5481,10 @@ const App = {
     e.projInicio.value = p.dataInicio;
     e.projFim.value = p.dataFim;
     e.projHorasVendidas.value = p.horasVendidas || 0;
+    // Com orçamento, as horas são as dele (supabase/projeto_horas_orcamento.sql): não se escrevem à mão.
+    e.projHorasVendidas.readOnly = !!p.orcamentoHoras;
+    const origemHoras = document.getElementById('projHorasOrigem');
+    if (origemHoras) origemHoras.style.display = p.orcamentoHoras ? '' : 'none';
     e.projValorVendido.value = p.valorVendido || 0;
     e.projValorHoraMedio.textContent = this.formatarValorHoraMedio(p);
     e.projVersao.textContent = DateUtil.formatDateTime(p.versao);
@@ -5510,6 +5515,7 @@ const App = {
     const txt = (id, v) => { const el = $(id); if (el) el.textContent = v; };
     const ids = ['dpResIdentificacao', 'dpResPrazos', 'dpResValores', 'dpResPessoas', 'dpResDocumentos', 'dpResConsumo', 'dpResClassificacao'];
     const ver = $('projPropostaVer'), editar = $('projPropostaEditar'), inp = $('projPropostaLink');
+    this.renderHorasOrcamento(p, podeEditar);
     if (!p) {
       txt('dpCabNome', '—'); txt('dpCabSub', '');
       ids.forEach(id => txt(id, ''));
@@ -5549,6 +5555,53 @@ const App = {
       inp.title = semSql ? 'Corre primeiro supabase/projeto_proposta.sql no Supabase.' : '';
       if (document.activeElement !== inp) inp.value = link;
     }
+  },
+  // Tópico "Horas do orçamento": as linhas (descrição, pessoa e horas, sem valores) copiadas do orçamento para o projeto.
+  // Veem-no os gestores do projeto, quem o pode editar e quem tem acesso ao Comercial.
+  renderHorasOrcamento(p, podeEditar) {
+    const card = document.getElementById('cardHorasOrcamento');
+    if (!card) return;
+    const orc = p ? SugestaoGanttLogica.orcamentoDaCopia(p.orcamentoHoras) : null;
+    const ver = !!orc && (podeEditar || this.souGestorDe(p.id) || Crm.podeVer());
+    card.style.display = ver ? '' : 'none';
+    if (!ver) return;
+    const num = (n) => (Number(n) || 0).toLocaleString('pt-PT', { maximumFractionDigits: 2 });
+    document.getElementById('dpResOrcHoras').textContent = `${num(orc.total)} h · v${orc.versao}`;
+    const porPessoa = new Map();
+    orc.linhas.forEach(l => porPessoa.set(l.recursoId, (porPessoa.get(l.recursoId) || 0) + l.horas));
+    const nome = (id) => (id ? this.nomeUtilizador(id) : 'Sem pessoa atribuída');
+    document.getElementById('dpOrcHoras').innerHTML = `
+      ${orc.estado !== 'validado' ? `<p class="hint" style="margin-top:0;">Orçamento ainda por validar (${escapeHtml((OrcLogica.ESTADOS[orc.estado] || orc.estado).toLowerCase())}).</p>` : ''}
+      <table class="dp-orc"><tbody>
+        ${orc.linhas.map(l => `<tr><td>${escapeHtml(l.descricao)}<div class="dp-orc-quem">${escapeHtml(nome(l.recursoId))}${l.detalhe ? ' · ' + escapeHtml(l.detalhe) : ''}</div></td><td>${num(l.horas)} h</td></tr>`).join('')}
+        <tr class="dp-orc-total"><td>Total</td><td>${num(orc.total)} h</td></tr>
+      </tbody></table>
+      <p class="hint" style="margin-bottom:2px;">Por pessoa: ${[...porPessoa].map(([id, h]) => `${escapeHtml(nome(id))} ${num(h)} h`).join(' · ')}</p>`;
+  },
+  // Relê da base de dados as horas que o orçamento pôs nos projetos (depois de mexer num orçamento no Comercial). Só
+  // atualiza estes dois campos, sem contar como alteração por gravar.
+  async relerHorasDoOrcamento(projetoIds) {
+    if (!this.sessaoAtiva || Sync.temOrcamentoHoras !== true) return;
+    const ids = [...new Set((projetoIds || []).filter(id => id && this.state.projetos[id]))];
+    if (!ids.length) return;
+    try {
+      const { data, error } = await supabaseClient.from('projetos').select('id,horas_vendidas,orcamento_horas').in('id', ids);
+      if (error) throw error;
+      const gravado = this._ultimoEstadoPersistido ? JSON.parse(this._ultimoEstadoPersistido) : null;
+      let mudou = false;
+      (data || []).forEach(l => {
+        const novo = { horasVendidas: Number(l.horas_vendidas) || 0, orcamentoHoras: l.orcamento_horas || null };
+        const p = this.state.projetos[l.id];
+        if (!p || (p.horasVendidas === novo.horasVendidas && JSON.stringify(p.orcamentoHoras || null) === JSON.stringify(novo.orcamentoHoras))) return;
+        Object.assign(p, novo);
+        if (gravado && gravado.projetos[l.id]) Object.assign(gravado.projetos[l.id], novo);
+        mudou = true;
+      });
+      if (!mudou) return;
+      if (gravado) this._ultimoEstadoPersistido = JSON.stringify(gravado);
+      this.renderInfoProjeto();
+      this.renderTabelaProjetos();
+    } catch (err) { console.warn('Não consegui reler as horas do orçamento.', err); }
   },
   // Tópicos do cartão "Dados do Projeto": lembra, por pessoa e neste browser, quais ficam abertos.
   ligarTopicosProjeto() {
@@ -5694,7 +5747,7 @@ const App = {
         <td>${escapeHtml(this.nomesGestoresProjeto(p))}${admin ? ' <button type="button" class="btn-icon" data-acao="gestores" title="Alterar os gestores deste projeto">✎</button>' : ''}</td>
         <td><input type="date" value="${p.dataInicio}" data-campo="dataInicio" ${dis}></td>
         <td><input type="date" value="${p.dataFim}" data-campo="dataFim" ${dis}></td>
-        <td><input type="number" min="0" value="${p.horasVendidas || 0}" data-campo="horasVendidas" style="width:70px" ${dis}></td>
+        <td><input type="number" min="0" value="${p.horasVendidas || 0}" data-campo="horasVendidas" style="width:70px" ${dis} ${p.orcamentoHoras ? 'readonly title="Vêm do orçamento do projeto: para as mudar, altera o orçamento no Comercial."' : ''}></td>
         <td><input type="number" min="0" value="${p.valorVendido || 0}" data-campo="valorVendido" style="width:90px" ${dis}></td>
         <td>${this.formatarValorHoraMedio(p)}</td>
         <td>
@@ -9756,7 +9809,7 @@ const App = {
     const podeEditar = !!p && this.possoEditarProjeto(p.id);
     // Com o filtro por consultor ativo escondem-se as ferramentas que mexem na estrutura (criar, subir/descer, indentar): a lista
     // está incompleta e a ordem/hierarquia só se altera com todas as tarefas à vista.
-    ['btnAddTarefa', 'btnAddSubtarefa', 'btnAddRecorrente', 'btnSubir', 'btnDescer', 'btnOrdenarData', 'btnIndent', 'btnOutdent', 'btnAssociarLote', 'btnDelTarefa'].forEach(id => {
+    ['btnAddTarefa', 'btnAddSubtarefa', 'btnAddRecorrente', 'btnSugerirGantt', 'btnSubir','btnDescer', 'btnOrdenarData', 'btnIndent', 'btnOutdent', 'btnAssociarLote', 'btnDelTarefa'].forEach(id => {
       const btn = document.getElementById(id);
       if (btn) btn.style.display = (podeEditar && !filtrado) ? '' : 'none';
     });
@@ -12050,6 +12103,7 @@ const App = {
     document.getElementById('btnAddTarefa').addEventListener('click', () => this.adicionarTarefa(false));
     document.getElementById('btnAddSubtarefa').addEventListener('click', () => this.adicionarTarefa(true));
     document.getElementById('btnAddRecorrente').addEventListener('click', () => this.abrirModalTarefaRecorrente());
+    document.getElementById('btnSugerirGantt').addEventListener('click', () => SugestaoGantt.abrir());
     document.getElementById('btnSubir').addEventListener('click', () => this.moverOrdemSelecionada(-1));
     document.getElementById('btnDescer').addEventListener('click', () => this.moverOrdemSelecionada(1));
     document.getElementById('btnOrdenarData').addEventListener('click', () => this.ordenarTarefasPorData());

@@ -110,10 +110,18 @@ const Crm = {
     if (error) throw error;
     const lista = this.d[chave];
     const i = lista.findIndex(x => x.id === data.id);
+    const projetoAntes = chave === 'oportunidades' && i >= 0 ? lista[i].projeto_id : null;
     if (i >= 0) lista[i] = data; else lista.push(data);
     this.reindexar();
     if (chave === 'tarefas') this.recalcularFollowups();
+    // Ligar/desligar um projeto ou mudar uma proposta pode mudar o orçamento que dá as horas ao projeto.
+    if (chave === 'oportunidades' && projetoAntes !== data.projeto_id) App.relerHorasDoOrcamento([projetoAntes, data.projeto_id]);
+    if (chave === 'propostas') this.relerHorasDaOp(data.oportunidade_id);
     return data;
+  },
+  relerHorasDaOp(opId) {
+    const op = this.idx.op.get(opId);
+    if (op && op.projeto_id) App.relerHorasDoOrcamento([op.projeto_id]);
   },
   async apagar(chave, id) {
     const { error } = await supabaseClient.from(this.TABELAS[chave]).delete().eq('id', id);
@@ -1094,20 +1102,27 @@ const Crm = {
     const eraFechada = op && CrmLogica.categoriaDe(op, this.idx.etapa) !== 'aberta';
     if (etapa.categoria === 'aberta') novo.data_fecho = null;
     else if (!eraFechada || op.etapa_id !== etapaId || !op.data_fecho) novo.data_fecho = this.hoje();
+    // As propostas acompanham a referência da oportunidade. Preencher é automático; trocar ou apagar uma que já existe pede confirmação.
+    const acertos = op ? CrmLogica.referenciasAAcertar(this.d.propostas, op.id, refGiaf) : [];
+    const mudam = acertos.filter(a => a.de);
+    if (mudam.length && !confirm(`A referência das propostas acompanha a da oportunidade:\n\n${mudam.map(a => `${a.de}  →  ${a.para || '(sem referência)'}`).join('\n')}\n\nGuardar assim?`)) {
+      msg.textContent = 'Nada foi gravado.';
+      return;
+    }
     try {
       const gravada = await this.gravar('oportunidades', novo);
       if (planoNovo && JSON.stringify(planoNovo) !== JSON.stringify(m._planoOp.inicial)) await this.gravarPlanoFaturasOp(gravada, planoNovo);
-      // Propostas desta oportunidade que ainda não têm referência: herdam a nova (com o seu nº sequencial).
-      if (refGiaf && refGiaf !== (op && op.referencia_giaf)) {
-        const semRef = this.d.propostas.filter(p => p.oportunidade_id === gravada.id && !String(p.referencia_giaf || '').trim());
-        if (semRef.length && confirm(`Preencher a referência GIAF de ${semRef.length} proposta(s) desta oportunidade (${refGiaf}-01, …)?`)) {
-          for (const p of semRef) await this.gravar('propostas', Object.assign({}, p, { referencia_giaf: CrmLogica.referenciaProposta(refGiaf, p.versao) }));
-        }
-      }
+      const acertadas = await this.acertarReferenciasPropostas(gravada);
       this.renderAtual();
-      if (op) { App.toast('Oportunidade guardada.'); this.abrirOportunidade(gravada.id); }
+      if (op) { App.toast('Oportunidade guardada.' + (acertadas ? ` Referência atualizada em ${acertadas} proposta(s).` : '')); this.abrirOportunidade(gravada.id); }
       else { this.abrirOportunidade(gravada.id); App.toast('Oportunidade criada.'); }
     } catch (err) { this.avisoErro(err); }
+  },
+  // Grava nas propostas de uma oportunidade a referência que dela decorre (ver CrmLogica.referenciasAAcertar). Devolve quantas mudaram.
+  async acertarReferenciasPropostas(op) {
+    const acertos = CrmLogica.referenciasAAcertar(this.d.propostas, op.id, op.referencia_giaf);
+    for (const a of acertos) await this.gravar('propostas', Object.assign({}, a.proposta, { referencia_giaf: a.para }));
+    return acertos.length;
   },
 
   // ============================ Formulários reutilizáveis ============================
@@ -1164,8 +1179,9 @@ const Crm = {
     const rotuloOp = o => { const c = this.idx.conta.get(o.conta_id); return `${o.titulo} — ${c ? c.nome : '?'}`; };
     return `<div class="row-2">
         <label><span class="rotulo-campo"><span class="obrig">*</span> Oportunidade</span><select data-f="oportunidade_id"${fixarOp ? ' disabled' : ''}>${this.opcoes(ops, p.oportunidade_id, rotuloOp, 'Seleciona…')}</select></label>
-        <label><span class="rotulo-campo">Referência GIAF <span class="nota">(da oportunidade + nº sequencial)</span></span> <input type="text" data-f="referencia_giaf" value="${escapeAttr(p.referencia_giaf || '')}" placeholder="Ex.: 2026/829-01"></label>
+        <label><span class="rotulo-campo">Referência GIAF <span class="nota">(da oportunidade + nº sequencial)</span></span> <input type="text" data-ref-proposta readonly tabindex="-1" value="${escapeAttr(p.referencia_giaf || '')}" placeholder="sem referência" title="Vem da referência GIAF da oportunidade, com o número da versão — altera-se na oportunidade"></label>
       </div>
+      <p class="hint" data-ref-aviso style="display:none;margin:0 0 6px;color:var(--vermelho);"></p>
       <div class="row-2">
         <label>Versão <input type="number" data-f="versao" min="1" step="1" value="${Number(p.versao) || 1}"></label>
         <label><span class="rotulo-campo">Valor (€) <span class="nota">(dos orçamentos)</span></span> <input type="text" readonly tabindex="-1" value="${escapeAttr(p.id ? this.euro(this.valorProposta(p)) + ' — ' + this.origemValorProposta(p) : 'sem orçamento')}"></label>
@@ -1200,6 +1216,7 @@ const Crm = {
     try {
       if (Number(p.valor) !== v) await this.gravar('propostas', Object.assign({}, p, { valor: v }));
       await this.sincronizarValorOportunidade(p.oportunidade_id);
+      this.relerHorasDaOp(p.oportunidade_id);   // guardar, mudar o estado ou apagar um orçamento muda as horas do projeto
       this.renderAtual();
     } catch (err) { console.error(err); }
   },
@@ -1225,20 +1242,29 @@ const Crm = {
   },
   // Referência GIAF da oportunidade (a sua, ou a do projeto ligado).
   refGiafDaOp(op) { return op ? CrmLogica.refGiafDaOportunidade(op, App.state.projetos[op.projeto_id]) : ''; },
+  // A referência de uma proposta: a da oportunidade com o nº da versão ('' se a oportunidade não tiver).
+  refDaProposta(opId, versao) { return CrmLogica.referenciaProposta((this.idx.op.get(opId) || {}).referencia_giaf, versao); },
   novaProposta(opId) {
     const versao = CrmLogica.proximaVersao(this.d.propostas, opId);
-    return { id: null, oportunidade_id: opId || '', referencia_giaf: CrmLogica.referenciaProposta(this.refGiafDaOp(this.idx.op.get(opId)), versao), versao, valor: 0, horas_estimadas: null, data_envio: null, data_validade: null, estado: 'rascunho', caminho_documento: '', notas: '' };
+    return { id: null, oportunidade_id: opId || '', referencia_giaf: this.refDaProposta(opId, versao), versao, valor: 0, horas_estimadas: null, data_envio: null, data_validade: null, estado: 'rascunho', caminho_documento: '', notas: '' };
   },
   ligarFormProposta(raiz, p, aoFim, aoCancelar) {
-    // A referência acompanha a oportunidade escolhida e a versão enquanto ninguém a escrever à mão.
-    const selOp = raiz.querySelector('[data-f="oportunidade_id"]'), inpV = raiz.querySelector('[data-f="versao"]'), inpRef = raiz.querySelector('[data-f="referencia_giaf"]');
+    // A referência não se escreve: acompanha a oportunidade escolhida e a versão. Sem referência na oportunidade, avisa onde a pôr.
+    const selOp = raiz.querySelector('[data-f="oportunidade_id"]'), inpV = raiz.querySelector('[data-f="versao"]'), inpRef = raiz.querySelector('[data-ref-proposta]'), aviso = raiz.querySelector('[data-ref-aviso]');
     if (selOp && inpV && inpRef) {
-      const sugestao = () => CrmLogica.referenciaProposta(this.refGiafDaOp(this.idx.op.get(selOp.value)), inpV.value);
-      let anterior = sugestao();
-      if (!inpRef.value.trim() && anterior) inpRef.value = anterior;
-      const ajustar = () => { const nova = sugestao(); if (!inpRef.value.trim() || inpRef.value === anterior) inpRef.value = nova; anterior = nova; };
-      selOp.addEventListener('change', () => { if (!p.id) inpV.value = CrmLogica.proximaVersao(this.d.propostas, selOp.value); ajustar(); });
-      inpV.addEventListener('input', ajustar);
+      const mostrar = () => {
+        const op = this.idx.op.get(selOp.value);
+        inpRef.value = this.refDaProposta(selOp.value, inpV.value);
+        if (!aviso) return;
+        const falta = !!op && !inpRef.value;
+        aviso.style.display = falta ? '' : 'none';
+        if (!falta) { aviso.textContent = ''; return; }
+        const doProjeto = this.refGiafDaOp(op);
+        aviso.textContent = `A oportunidade ainda não tem referência GIAF: preenche-a primeiro na ficha da oportunidade${doProjeto ? ` (o projeto ligado é o ${doProjeto})` : ''}. Até lá, a proposta fica sem referência.`;
+      };
+      mostrar();
+      selOp.addEventListener('change', () => { if (!p.id) inpV.value = CrmLogica.proximaVersao(this.d.propostas, selOp.value); mostrar(); });
+      inpV.addEventListener('input', mostrar);
     }
     this.ligarForm(raiz, {
       chave: 'propostas', existente: p, aoFim: g => { if (g) this.aposGuardarProposta(g); else this.renderAtual(); aoFim(g); }, aoCancelar,
@@ -1248,6 +1274,9 @@ const Crm = {
         nova.valor = p.id ? this.valorProposta(p) : 0;          // o valor não se escreve: vem dos orçamentos
         if (!nova.oportunidade_id) return 'Escolhe a oportunidade.';
         const erros = CrmLogica.validarProposta(nova);
+        // A versão é o nº sequencial da referência: não se pode repetir na mesma oportunidade.
+        if (this.d.propostas.some(x => x.id !== p.id && x.oportunidade_id === nova.oportunidade_id && Number(x.versao) === Number(nova.versao))) erros.push(`Já existe uma proposta com a versão ${nova.versao} nesta oportunidade.`);
+        nova.referencia_giaf = this.refDaProposta(nova.oportunidade_id, nova.versao);
         return erros.length ? erros.join(' ') : nova;
       }
     });

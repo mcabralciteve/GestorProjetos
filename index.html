@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Sora:wght@600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=20261130a">
+<link rel="stylesheet" href="css/style.css?v=20261130e">
 <script>
   // Aplica o tema guardado antes da primeira pintura da página, para não haver um "flash" do
   // tema claro antes do resto da app carregar.
@@ -236,6 +236,7 @@
                 <input type="number" min="0" id="projValorVendido" placeholder="0">
               </label>
             </div>
+            <p class="hint" id="projHorasOrigem" style="display:none;margin:0 0 4px;">As horas vêm do orçamento: para as mudar, altera o orçamento no Comercial.</p>
             <div class="calc-line">€/hora médio: <b id="projValorHoraMedio">—</b></div>
             <div class="calc-line" id="projFaturacaoLinha">Faturação planeada: <b id="projFaturacaoResumo">—</b></div>
             <div class="calc-line" id="projOrcBaseLinha" style="display:none;">Orçamento base: <b id="projOrcBase">—</b></div>
@@ -276,6 +277,11 @@
               <div id="reunioesProjetoCorpo"></div>
             </div>
           </div>
+        </details>
+
+        <details class="dp-sec" data-dp="orchoras" id="cardHorasOrcamento" style="display:none;">
+          <summary><span class="dp-tit">Horas do orçamento</span><span class="dp-res" id="dpResOrcHoras"></span></summary>
+          <div class="dp-corpo" id="dpOrcHoras"></div>
         </details>
 
         <details class="dp-sec" data-dp="consumo" id="cardConsumoHoras">
@@ -330,6 +336,7 @@
         <button id="btnAddTarefa" class="ib ib-pri" data-icone="plus" data-tip="Adicionar tarefa" aria-label="Adicionar tarefa"><span>Tarefa</span></button>
         <button id="btnAddSubtarefa" class="ib" data-icone="corner-down-right" data-tip="Adicionar subtarefa à tarefa selecionada" aria-label="Adicionar subtarefa"></button>
         <button id="btnAddRecorrente" class="ib" data-icone="repeat" data-tip="Recorrente: cria várias tarefas/subtarefas iguais, repetidas ao longo do projeto" aria-label="Tarefas recorrentes"></button>
+        <button id="btnSugerirGantt" class="ib" data-icone="sparkles" data-tip="Sugerir Gantt: criar as tarefas a partir da proposta adjudicada e dos dados do projeto, com pré-visualização antes de criar" aria-label="Sugerir Gantt"></button>
         <button id="btnSubir" class="ib ib-sep" data-icone="arrow-up" data-tip="Subir: mover para cima entre as tarefas irmãs" aria-label="Subir"></button>
         <button id="btnDescer" class="ib" data-icone="arrow-down" data-tip="Descer: mover para baixo entre as tarefas irmãs" aria-label="Descer"></button>
         <button id="btnOrdenarData" class="ib" data-icone="sort-ascending" data-tip="Ordenar por data: reordena todas as tarefas do projeto (e as subtarefas dentro de cada grupo) pela data de início" aria-label="Ordenar por data"></button>
@@ -1456,7 +1463,7 @@
 <script src="js/comentarios-logica.js?v=20261101a"></script>
 <script src="js/reunioes-logica.js?v=20261126a"></script>
 <script src="js/reunioes-ata.js?v=20261111a"></script>
-<script src="js/sync.js?v=20261127a"></script>
+<script src="js/sync.js?v=20261130e"></script>
 <script src="js/gantt.js?v=20261103a"></script>
 <script src="js/capacidade.js?v=20261124a"></script>
 <script src="js/portfolio-gantt.js?v=20261101a"></script>
@@ -1465,7 +1472,7 @@
 <script src="js/analise-horas.js?v=20261016b"></script>
 <script src="js/analise-financeira.js?v=20260929g"></script>
 <script src="js/crm-logica.js?v=20261130b"></script>
-<script src="js/crm.js?v=20261130c"></script>
+<script src="js/crm.js?v=20261130e"></script>
 <script src="js/orcamento-logica.js?v=20261010a"></script>
 <script src="js/orcamento-export.js?v=20261012a"></script>
 <script src="js/orcamento-word.js?v=20261011b"></script>
@@ -1473,8 +1480,10 @@
 <script src="js/pasta-local.js?v=20261123a"></script>
 <script src="js/orcamentos.js?v=20261123a"></script>
 <script src="js/pessoas-logica.js?v=20261101a"></script>
-<script src="js/icones.js?v=20261101d"></script>
+<script src="js/icones.js?v=20261130d"></script>
 <script src="js/agendamento-logica.js?v=20261101a"></script>
+<script src="js/sugestao-gantt-logica.js?v=20261130e"></script>
+<script src="js/sugestao-gantt.js?v=20261130e"></script>
 <script src="js/progresso-logica.js?v=20261108a"></script>
 <script src="js/xlsx-estilo.js?v=20261106a"></script>
 <script src="js/previsao-logica.js?v=20261127c"></script>
@@ -1492,6 +1501,6 @@
 <script src="js/reunioes.js?v=20261126a"></script>
 <script src="js/licencas-logica.js?v=20261116a"></script>
 <script src="js/licencas.js?v=20261116b"></script>
-<script src="js/app.js?v=20261127c"></script>
+<script src="js/app.js?v=20261130e"></script>
 </body>
 </html>
