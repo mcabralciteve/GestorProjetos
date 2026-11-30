@@ -724,6 +724,13 @@ const CrmLogica = {
     const base = this.baseRefProposta(refGiaf);
     return base ? `${base}-${String(Math.max(1, Math.round(Number(n)) || 1)).padStart(2, '0')}` : '';
   },
+  // A referência de uma proposta vem SEMPRE da sua oportunidade (nunca do projeto nem escrita à mão): sem referência na
+  // oportunidade, a proposta fica sem referência. Devolve as propostas dessa oportunidade que têm de mudar: [{ proposta, de, para }].
+  referenciasAAcertar(propostas, oportunidadeId, refGiafOp) {
+    return (propostas || []).filter(p => p.oportunidade_id === oportunidadeId)
+      .map(p => ({ proposta: p, de: String(p.referencia_giaf || '').trim(), para: this.referenciaProposta(refGiafOp, p.versao) }))
+      .filter(x => x.de !== x.para);
+  },
   // Referência GIAF de uma oportunidade: a sua; senão a do projeto ligado (se for do tipo GIAF).
   refGiafDaOportunidade(op, projeto) {
     const r = this.baseRefProposta(op && op.referencia_giaf);

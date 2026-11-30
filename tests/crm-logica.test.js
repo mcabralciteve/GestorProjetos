@@ -109,6 +109,20 @@ test('propostas: versão seguinte, validações e proposta vigente', () => {
   assert.equal(C.validarProposta({ valor: 1, versao: 1, estado: 'enviada' }).length, 1);
 });
 
+test('referências das propostas: vêm da oportunidade, com o nº da versão; sem referência na oportunidade ficam vazias', () => {
+  const ps = [
+    { id: 'a', oportunidade_id: 'o1', versao: 1, referencia_giaf: '2026/829' },       // sem sequencial
+    { id: 'b', oportunidade_id: 'o1', versao: 2, referencia_giaf: '2026/829-02' },    // já certa
+    { id: 'c', oportunidade_id: 'o1', versao: 3, referencia_giaf: '' },
+    { id: 'd', oportunidade_id: 'o2', versao: 1, referencia_giaf: '2026/900-01' }
+  ];
+  const ver = (op, ref) => C.referenciasAAcertar(ps, op, ref).map(x => [x.proposta.id, x.de, x.para]);
+  assert.deepEqual(ver('o1', '2026/829'), [['a', '2026/829', '2026/829-01'], ['c', '', '2026/829-03']]);
+  assert.deepEqual(ver('o1', '2026/830').map(x => x[2]), ['2026/830-01', '2026/830-02', '2026/830-03']);
+  assert.deepEqual(ver('o2', ''), [['d', '2026/900-01', '']]);
+  assert.deepEqual(ver('o3', '2026/1'), []);
+});
+
 test('tipo por defeito: Serviços; sem ele, o primeiro', () => {
   const tipos = [{ id: 'a', nome: 'Projetos de I&D' }, { id: 'b', nome: 'Serviços' }];
   assert.equal(C.tipoPorDefeito(tipos).id, 'b');
