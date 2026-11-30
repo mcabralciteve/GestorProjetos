@@ -171,6 +171,16 @@ const CrmLogica = {
     return doOp.find(p => p.estado === 'aceite') || doOp.slice().sort((a, b) => (b.versao || 0) - (a.versao || 0))[0] || null;
   },
 
+  // Referências a mostrar no cartão de uma oportunidade: as das propostas (por ordem de versão). Quando nenhuma proposta tem
+  // referência, a GIAF da oportunidade (ou a do projeto ligado), com proposta null. Sem nenhuma referência, as propostas ficam com ref ''.
+  referenciasDoCartao(op, propostas, projeto) {
+    const doOp = (propostas || []).filter(p => p.oportunidade_id === op.id).sort((a, b) => (Number(a.versao) || 0) - (Number(b.versao) || 0))
+      .map(p => ({ ref: String(p.referencia_giaf || '').trim(), proposta: p }));
+    if (doOp.some(x => x.ref)) return doOp;
+    const daOp = this.refGiafDaOportunidade(op, projeto) || String(op.referencia_giaf || '').trim();
+    return daOp ? [{ ref: daOp, proposta: null }] : doOp;
+  },
+
   // Valor estimado de uma oportunidade ABERTA que já tem orçamento: o da proposta aceite, senão o da versão mais alta que tenha
   // valor (as sem orçamento não contam). null = não mexer (sem orçamento, ou oportunidade já ganha/perdida: o valor fechado fica).
   // valorDe(proposta) devolve o valor vindo dos orçamentos.

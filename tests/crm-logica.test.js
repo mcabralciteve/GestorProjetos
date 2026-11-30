@@ -109,6 +109,21 @@ test('propostas: versão seguinte, validações e proposta vigente', () => {
   assert.equal(C.validarProposta({ valor: 1, versao: 1, estado: 'enviada' }).length, 1);
 });
 
+test('referências do cartão: as das propostas; sem nenhuma, a da oportunidade ou do projeto ligado', () => {
+  const ps = [
+    { id: 'b', oportunidade_id: 'o1', versao: 2, referencia_giaf: '2026/829-02' },
+    { id: 'a', oportunidade_id: 'o1', versao: 1, referencia_giaf: '' },
+    { id: 'c', oportunidade_id: 'o2', versao: 1, referencia_giaf: ' ' }
+  ];
+  const ver = (op, projeto) => C.referenciasDoCartao(op, ps, projeto).map(x => [x.ref, x.proposta ? x.proposta.id : null]);
+  assert.deepEqual(ver({ id: 'o1', referencia_giaf: '2026/829' }), [['', 'a'], ['2026/829-02', 'b']]);   // há referência de proposta
+  assert.deepEqual(ver({ id: 'o2', referencia_giaf: '2026/900' }), [['2026/900', null]]);                 // proposta sem ref: a da oportunidade
+  assert.deepEqual(ver({ id: 'o3', referencia_giaf: '2026/901' }), [['2026/901', null]]);                 // sem proposta
+  assert.deepEqual(ver({ id: 'o3', referencia_giaf: '' }, { tipoReferencia: 'giaf', idInterno: '2026/77' }), [['2026/77', null]]);
+  assert.deepEqual(ver({ id: 'o3', referencia_giaf: '' }, { tipoReferencia: 'interno', idInterno: 'INT-2026-001' }), []);
+  assert.deepEqual(ver({ id: 'o2', referencia_giaf: '' }), [['', 'c']]);                                  // nada: fica a proposta sem ref
+});
+
 test('caminho do documento: ligação abre-se, caminho de rede só se mostra', () => {
   assert.deepEqual(C.tipoCaminho('https://citeve.sharepoint.com/x'), { tipo: 'url', texto: 'https://citeve.sharepoint.com/x', href: 'https://citeve.sharepoint.com/x' });
   assert.equal(C.tipoCaminho('\\\\servidor\\propostas\\2026').tipo, 'caminho');

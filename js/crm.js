@@ -514,11 +514,15 @@ const Crm = {
     const conta = this.idx.conta.get(op.conta_id);
     const cat = CrmLogica.categoriaDe(op, this.idx.etapa);
     const atrasada = cat === 'aberta' && op.data_prevista_fecho && op.data_prevista_fecho < this.hoje();
-    const nProp = this.d.propostas.filter(p => p.oportunidade_id === op.id).length;
+    // Referências: uma etiqueta por proposta (📄) ou, se nenhuma proposta a tiver, a da oportunidade (Ref.).
+    const refs = CrmLogica.referenciasDoCartao(op, this.d.propostas, op.projeto_id ? App.state.projetos[op.projeto_id] : null).map(({ ref, proposta: p }) => {
+      const dica = p ? `Proposta v${p.versao || 1} · ${this.ESTADOS_PROPOSTA[p.estado] || p.estado || ''}` : 'Referência GIAF da oportunidade';
+      return `<span class="crm-badge" title="${escapeAttr(dica)}">${p ? '📄' : 'Ref.'} ${escapeHtml(ref || 'sem ref.')}</span>`;
+    }).join('');
     return `<div class="crm-card" draggable="true" data-op-id="${escapeAttr(op.id)}" data-crm-acao="abrir-op" data-id="${escapeAttr(op.id)}">
       <div class="crm-card-titulo">${escapeHtml(op.titulo)}</div>
       <div class="crm-card-conta">${escapeHtml(conta ? conta.nome : '—')}</div>
-      <div class="crm-card-linha"><b>${this.euro(op.valor_estimado)}</b>${nProp ? `<span class="crm-badge" title="Propostas registadas">📄 ${nProp}</span>` : ''}</div>
+      <div class="crm-card-linha crm-card-valor"><b>${this.euro(op.valor_estimado)}</b>${refs ? `<span class="crm-card-props">${refs}</span>` : ''}</div>
       <div class="crm-card-linha crm-card-sub">
         <span class="${atrasada ? 'crm-atrasada' : ''}" title="Data prevista de fecho">${op.data_prevista_fecho ? '📅 ' + this.data(op.data_prevista_fecho) : 'sem data'}</span>
         <span>${escapeHtml(this._primeiroNome(op.responsavel_id))}</span>
