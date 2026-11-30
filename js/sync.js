@@ -199,6 +199,8 @@ const Sync = {
       linhaProjeto.gestor_id = gestores[0] || null;
     }
     if (this.temTipoProjeto) { linhaProjeto.tipo_projeto = projeto.tipoProjeto || ''; linhaProjeto.sem_faturacao = !!projeto.semFaturacao; }
+    // Data real de conclusão (supabase/projeto_conclusao.sql): anda com o estado; só se a coluna já existir.
+    if (this.temDataConclusao) linhaProjeto.data_conclusao = projeto.dataConclusao || null;
     // Link da proposta adjudicada (supabase/projeto_proposta.sql): só se a coluna existir E só quando alguém o editou aqui. No resto das
     // gravações não se envia — o CRM também o preenche na base de dados, e uma cópia antiga em memória não pode passar-lhe por cima.
     if (this.temPropostaLink && projeto._propostaLinkAlterada) linhaProjeto.proposta_link = projeto.propostaLink || '';
@@ -376,6 +378,7 @@ const Sync = {
 
     this.temTipoReferencia = proj.data.length === 0 || 'tipo_referencia' in proj.data[0];
     this.temTipoProjeto = proj.data.length === 0 || 'tipo_projeto' in proj.data[0];
+    this.temDataConclusao = proj.data.length === 0 || 'data_conclusao' in proj.data[0];
     this.temPropostaLink = proj.data.length === 0 || 'proposta_link' in proj.data[0];
     this.temContaId = proj.data.length === 0 || 'conta_id' in proj.data[0];
     this.temOrcamentoBase = proj.data.length === 0 || 'orcamento_base' in proj.data[0];
@@ -390,6 +393,7 @@ const Sync = {
         id: p.id, idInterno: p.id_interno, nome: p.nome, cliente: p.cliente, descricao: p.descricao,
         dataInicio: p.data_inicio, dataFim: p.data_fim, horasVendidas: Number(p.horas_vendidas) || 0,
         valorVendido: Number(p.valor_vendido) || 0, estado: p.estado, gestorId: p.gestor_id, equipaId: p.equipa_id || null, ativo: p.ativo !== false,
+        dataConclusao: p.data_conclusao || '',
         gestorIds: PessoasLogica.gestoresDoProjeto({ gestorId: p.gestor_id, gestorIds: Array.isArray(p.gestor_ids) ? p.gestor_ids : [] }),
         orcamentoBase: p.orcamento_base || null, orcamentoHoras: p.orcamento_horas || null, orcprevRef: p.orcprev_ref || '',
         tipoProjeto: p.tipo_projeto || '', semFaturacao: !!p.sem_faturacao, propostaLink: p.proposta_link || '', contaId: p.conta_id || null,

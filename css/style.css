@@ -743,6 +743,10 @@ table.prev-class{width:100%;border-collapse:collapse;}
 .prev-tag.p{background:#fdebdd;color:#b45a1f;}
 :root[data-tema="escuro"] .prev-tag.p{background:#3b2a1e;color:#f0955a;}
 .prev-aviso a{color:inherit;text-decoration:underline;}
+/* Data real de conclusão por baixo do estado, na tabela de projetos. */
+.proj-conclusao{display:block;margin-top:2px;padding:0;border:0;background:none;font:inherit;font-size:11px;color:var(--cinza-500);cursor:pointer;text-decoration:underline;white-space:nowrap;}
+.proj-conclusao.em-falta{color:var(--vermelho);font-weight:600;}
+.proj-conclusao:disabled{cursor:default;text-decoration:none;}
 .campo-destacado{outline:2px solid #e07b39;outline-offset:3px;border-radius:6px;}
 .prev-mapa tr.total td{font-weight:700;border-top:1px solid var(--cinza-300);}
 .prev-tag{font-size:10px;padding:1px 6px;border-radius:999px;background:var(--cinza-100);color:var(--cinza-700);font-weight:700;margin-left:4px;}
@@ -756,6 +760,8 @@ table.prev-mapa{min-width:900px;}table.prev-det{min-width:980px;}
 .prev-mapa thead th,.prev-det thead th{font-size:11px;color:var(--cinza-500);font-weight:600;background:var(--cinza-50,var(--cinza-100));}
 .prev-mapa tr.ano th{text-align:center;color:var(--cinza-900);border-bottom:1px solid var(--cinza-300);}
 .prev-mapa th.atual,.prev-mapa td.atual{box-shadow:inset 2px 0 0 var(--azul,#2a6ea6),inset -2px 0 0 var(--azul,#2a6ea6);}
+/* Meses já passados (realizado): fundo cinzento, para não se confundirem com a previsão. */
+.prev-mapa th.passado,.prev-mapa td.passado,.prev-det th.passado,.prev-det td.passado{background-color:var(--cinza-100);}
 .prev-mapa tr.secao td{text-align:left;font-weight:700;font-size:12px;background:var(--cinza-100);}
 .prev-mapa tr.acum td{color:var(--cinza-500);font-size:12px;}
 .prev-mapa tr.delta td{font-size:12px;}

@@ -1021,6 +1021,76 @@ const App = {
     this.persist();
     this.renderTudo();
   },
+  // ---------- Estado e conclusão do projeto ----------
+  // Único ponto por onde o estado muda. Concluir exige a data REAL de conclusão (não o fim previsto), indicada por quem gere o
+  // projeto: a partir desse mês, o valor vendido que as horas não cobriram conta como reconhecido. Sair de "Concluído" apaga-a.
+  mudarEstadoProjeto(projetoId, estado) {
+    const p = this.state.projetos[projetoId];
+    if (!p || !this.possoEditarProjeto(p.id)) return;
+    const redesenhar = () => {
+      this.renderTabelaProjetos();
+      if (p.id === this.state.projetoAtivoId) { this.renderInfoProjeto(); this.renderProjetoSelect(); }
+    };
+    // O estado só muda ao confirmar a data: até lá o campo continua a mostrar o anterior (fechar a janela = desistir).
+    if (estado === 'Concluído' && Sync.temDataConclusao !== false) { redesenhar(); this.abrirModalConclusao(p.id); return; }
+    if (p.estado === 'Concluído' && estado !== 'Concluído' && p.dataConclusao &&
+      !confirm(`Reabrir "${p.nome}"? A data de conclusão (${this.dataPt(p.dataConclusao)}) é apagada e o valor reconhecido volta a seguir as horas registadas.`)) {
+      redesenhar();
+      return;
+    }
+    p.estado = estado;
+    if (estado !== 'Concluído') p.dataConclusao = '';
+    this.persist();
+    redesenhar();
+  },
+  dataPt(iso) { return iso ? iso.split('-').reverse().join('/') : ''; },
+  horasRegistadasProjeto(p) {
+    return this.state.registos.filter(r => this.registoPertenceAoProjeto(r, p)).reduce((s, r) => s + (parseFloat(r.horas) || 0), 0);
+  },
+  // Projetos dados por concluídos sem a data real e com valor que as horas não cobriram: esse valor fica por reconhecer até a data
+  // ser indicada. [{ p, falta }], o maior primeiro.
+  concluidosSemData() {
+    return Object.values(this.state.projetos)
+      .filter(p => p.estado === 'Concluído' && !p.dataConclusao)
+      .map(p => ({ p, falta: AnaliseFinanceira.porReconhecerPelasHoras(p.valorVendido, p.horasVendidas, this.horasRegistadasProjeto(p)) }))
+      .filter(x => x.falta > 0.5)
+      .sort((a, b) => b.falta - a.falta);
+  },
+  // Concluir o projeto (ou indicar/corrigir a data de um já concluído).
+  abrirModalConclusao(projetoId) {
+    const p = this.state.projetos[projetoId];
+    if (!p || !this.possoEditarProjeto(p.id)) return;
+    if (Sync.temDataConclusao === false) { this.toast('Para guardar a data de conclusão, corre primeiro supabase/projeto_conclusao.sql no Supabase.'); return; }
+    const hoje = DateUtil.todayISO(), jaConcluido = p.estado === 'Concluído';
+    const falta = AnaliseFinanceira.porReconhecerPelasHoras(p.valorVendido, p.horasVendidas, this.horasRegistadasProjeto(p));
+    this.abrirModal(`${jaConcluido ? 'Data de conclusão' : 'Concluir projeto'} — ${p.nome}`, `
+      <label><span class="rotulo-campo"><span class="obrig">*</span> Data real de conclusão</span>
+        <input type="date" id="concData" max="${hoje}" value="${escapeAttr(jaConcluido ? p.dataConclusao || '' : '')}"></label>
+      <p class="hint">O dia em que o projeto terminou de facto${p.dataFim ? ` (o fim previsto era ${this.dataPt(p.dataFim)})` : ''}.</p>
+      ${falta > 0.5 ? `<p class="hint">As horas registadas não cobrem <b>${Math.round(falta).toLocaleString('pt-PT')} €</b> do valor vendido: passam a contar como reconhecidos no mês desta data.</p>` : ''}
+      <span id="concMsg" class="calc-line" style="border:none;display:block;color:var(--vermelho);"></span>
+      <div class="crm-acoes-form">
+        <button type="button" class="btn btn-primary" id="concGuardar">${jaConcluido ? 'Guardar data' : 'Concluir projeto'}</button>
+        <button type="button" class="btn" id="concCancelar">Cancelar</button>
+      </div>`);
+    const m = this.els.modalCorpo;
+    m.querySelector('#concCancelar').addEventListener('click', () => this.fecharModal());
+    m.querySelector('#concGuardar').addEventListener('click', () => {
+      const data = m.querySelector('#concData').value;
+      const erro = AnaliseFinanceira.erroDataConclusao(data, DateUtil.todayISO());
+      if (erro) { m.querySelector('#concMsg').textContent = erro; return; }
+      // Os dados podem ter sido atualizados com a janela aberta.
+      const atual = this.state.projetos[projetoId];
+      if (!atual || !this.possoEditarProjeto(projetoId)) { this.fecharModal(); return; }
+      if (atual.dataInicio && data < atual.dataInicio && !confirm(`A data de conclusão é anterior ao início do projeto (${this.dataPt(atual.dataInicio)}). Confirmas?`)) return;
+      atual.estado = 'Concluído';
+      atual.dataConclusao = data;
+      this.persist();
+      this.fecharModal();
+      this.renderTudo();
+      this.toast(`"${atual.nome}" concluído em ${this.dataPt(data)}.`);
+    });
+  },
   // Nome histórico ("sou gestor de algum projeto") — na prática já significa "tenho poderes de
   // gestão de projeto nalgum lado", por isso um Diretor de Departamento conta também (tem
   // possoEditarProjeto pleno em qualquer projeto do seu departamento — ver
@@ -1289,6 +1359,7 @@ const App = {
       horasVendidas: 0,
       valorVendido: 0,
       estado: 'Por iniciar',
+      dataConclusao: '',
       ativo: true,
       gestorId: gestorId || null,
       gestorIds: gestorId ? [gestorId] : [],
@@ -5437,6 +5508,7 @@ const App = {
       if (e.projSemFaturacao) { e.projSemFaturacao.checked = false; e.projSemFaturacao.disabled = true; }
       if (e.projAtivo) { e.projAtivo.checked = false; e.projAtivo.disabled = true; }
       if (e.projSuspensoAviso) e.projSuspensoAviso.style.display = 'none';
+      this.renderConclusaoProjeto(null);
       e.projValorHoraMedio.textContent = '—';
       e.projVersao.textContent = '—';
       e.projFaturacaoResumo.textContent = '—';
@@ -5465,6 +5537,7 @@ const App = {
     if (e.projSemFaturacao) { e.projSemFaturacao.checked = !!p.semFaturacao; e.projSemFaturacao.disabled = !this.souAdmin() || semSqlTipo; }
     if (p.tipoReferencia === 'interno') e.projIdInterno.disabled = true;
     e.projEstado.value = p.estado || 'Por iniciar';
+    this.renderConclusaoProjeto(p, podeEditar);
     e.projNome.value = p.nome;
     e.projCliente.value = p.cliente || '';
     this.carregarContasParaProjetos();
@@ -5508,6 +5581,20 @@ const App = {
     e.projEstadoOrc.textContent = orc.motivo;
     e.projEstadoOrc.style.color = corNivel[orc.nivel] || '';
     this.renderTopicosProjeto(p, orc, podeEditar);
+  },
+  // Num projeto concluído, a data real de conclusão por baixo do estado (ou o aviso de que falta), com o botão para a indicar.
+  renderConclusaoProjeto(p, podeEditar) {
+    const wrap = document.getElementById('projConclusaoLinha');
+    if (!wrap) return;
+    const mostrar = !!p && p.estado === 'Concluído' && Sync.temDataConclusao !== false;
+    wrap.style.display = mostrar ? '' : 'none';
+    if (!mostrar) return;
+    const texto = document.getElementById('projConclusaoTexto');
+    texto.textContent = p.dataConclusao ? `Concluído em ${this.dataPt(p.dataConclusao)}` : 'Falta a data real de conclusão';
+    texto.style.color = p.dataConclusao ? '' : 'var(--vermelho)';
+    const botao = document.getElementById('btnProjConclusao');
+    botao.textContent = p.dataConclusao ? 'Alterar data' : 'Indicar data';
+    botao.style.display = podeEditar ? '' : 'none';
   },
   // Cabeçalho, resumos de uma linha dos tópicos (vistos com o tópico fechado) e a proposta adjudicada do cartão "Dados do Projeto".
   renderTopicosProjeto(p, orc, podeEditar) {
@@ -5754,6 +5841,7 @@ const App = {
           <select data-campo="estado" ${dis}>
             ${['Adjudicado', 'Por iniciar', 'Em curso', 'Concluído', 'Cancelado'].map(op => `<option ${p.estado === op ? 'selected' : ''}>${op}</option>`).join('')}
           </select>
+          ${p.estado === 'Concluído' && Sync.temDataConclusao !== false ? `<button type="button" class="proj-conclusao${p.dataConclusao ? '' : ' em-falta'}" data-acao="conclusao" ${dis} title="Data real de conclusão">${p.dataConclusao ? 'em ' + this.dataPt(p.dataConclusao) : 'indicar data'}</button>` : ''}
         </td>
         <td style="text-align:center;">
           <input type="checkbox" data-campo="ativo" ${p.ativo !== false ? 'checked' : ''} ${admin ? '' : 'disabled'} title="${admin ? 'Ativar/suspender este projeto' : 'Só o Administrador pode ativar/suspender um projeto.'}">
@@ -5777,6 +5865,7 @@ const App = {
       this.bloquearPreenchimentoAutomatico(inpIdInterno);
       tr.querySelectorAll('input[data-campo]:not([data-campo="ativo"]),select[data-campo="estado"]').forEach(inp => {
         inp.addEventListener('change', () => {
+          if (inp.dataset.campo === 'estado') { this.mudarEstadoProjeto(p.id, inp.value); return; }
           if (inp.dataset.campo === 'idInterno') {
             const r = this.aplicarCodigoProjeto(p, inp.value);
             if (!r.ok) { this.toast(r.mensagem); this.renderTabelaProjetos(); return; }
@@ -5791,6 +5880,8 @@ const App = {
       });
       const selConta = tr.querySelector('[data-campo="conta"]');
       if (selConta) selConta.addEventListener('change', () => this.definirContaProjeto(p, selConta.value));
+      const bData = tr.querySelector('[data-acao="conclusao"]');
+      if (bData) bData.addEventListener('click', () => this.abrirModalConclusao(p.id));
       tr.querySelector('[data-acao="abrir"]').addEventListener('click', () => this.abrirProjetoNoGantt(p.id));
       const btnEliminar = tr.querySelector('[data-acao="eliminar"]');
       if (btnEliminar) btnEliminar.addEventListener('click', () => this.eliminarProjeto(p.id));
@@ -10928,7 +11019,8 @@ const App = {
     const faturas = (p.faturas || []).map(f => ({
       dataPrevista: f.dataPrevista, valor: this.valorFatura(f, p), emitida: !!f.emitida, dataEmissao: f.dataEmissao || ''
     }));
-    return AnaliseFinanceira.curvaProjeto({ valorVendido: p.valorVendido, horasVendidas: p.horasVendidas, equipaIdProjeto: p.equipaId || null, horas, faturas, meses });
+    const dataConclusao = p.estado === 'Concluído' ? (p.dataConclusao || '') : '';
+    return AnaliseFinanceira.curvaProjeto({ valorVendido: p.valorVendido, horasVendidas: p.horasVendidas, equipaIdProjeto: p.equipaId || null, horas, faturas, meses, dataConclusao });
   },
   // Agrega a curva de todos os projetos elegíveis (com orçamento de horas, e dentro do filtro de
   // Projeto) mês a mês, filtrando e agrupando pela mesma repartição por equipa que já vem de
@@ -11003,6 +11095,16 @@ const App = {
     }).join('');
     return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;max-height:280px;">${eixoY}${eixoX}${linha('planeado', '#2a6ea6', true)}${linha('reconhecido', '#3a9d6b', false)}${linha('faturado', '#c8951f', false)}</svg>`;
   },
+  // Projetos concluídos sem data real: o valor que as horas não cobriram não entra no reconhecido enquanto a data faltar.
+  renderAvisoConclusao(soProjetoId) {
+    const el = document.getElementById('finAvisos');
+    if (!el) return;
+    const lista = Sync.temDataConclusao === false ? [] : this.concluidosSemData().filter(x => !soProjetoId || x.p.id === soProjetoId);
+    el.innerHTML = lista.length ? `⚠ Concluídos <b>sem data de conclusão</b> — o valor que as horas não cobriram fica por reconhecer: ${lista.map(x =>
+      `<a href="#" data-conclusao="${escapeAttr(x.p.id)}">${escapeHtml(this.rotuloProjeto(x.p))}</a> ${Math.round(x.falta).toLocaleString('pt-PT')} €`).join('; ')}.` : '';
+    el.style.display = lista.length ? '' : 'none';
+    el.querySelectorAll('[data-conclusao]').forEach(a => a.addEventListener('click', ev => { ev.preventDefault(); this.abrirModalConclusao(a.dataset.conclusao); }));
+  },
   renderFinanceiro() {
     const e = this.els;
     if (!e.finKpis || !this.podeVerFinanceiro()) return;
@@ -11027,6 +11129,7 @@ const App = {
       .map(p => `<option value="${escapeAttr(p.id)}">${escapeHtml(this.rotuloProjeto(p))}</option>`).join('');
     e.finProjeto.value = projetosComOrcamento.some(p => p.id === f.projeto) ? f.projeto : '';
     f.projeto = e.finProjeto.value;
+    this.renderAvisoConclusao(f.projeto);
 
     if (f.de > f.ate) {
       e.finKpis.innerHTML = '<p class="hint">A data inicial é depois da final.</p>';
@@ -12183,7 +12286,9 @@ const App = {
       this.persist(); this.renderProjetoSelect(); this.renderTudo();
     });
     if (e.btnAuditoriaCodigos) e.btnAuditoriaCodigos.addEventListener('click', () => this.abrirModalAuditoriaCodigos());
-    e.projEstado.addEventListener('change', () => { if (!this.projetoAtivo()) return; this.projetoAtivo().estado = e.projEstado.value; this.persist(); this.renderTabelaProjetos(); });
+    e.projEstado.addEventListener('change', () => { if (this.projetoAtivo()) this.mudarEstadoProjeto(this.projetoAtivo().id, e.projEstado.value); });
+    const bConclusao = document.getElementById('btnProjConclusao');
+    if (bConclusao) bConclusao.addEventListener('click', () => { if (this.projetoAtivo()) this.abrirModalConclusao(this.projetoAtivo().id); });
     if (e.projAtivo) e.projAtivo.addEventListener('change', () => { if (!this.projetoAtivo()) return; this.atualizarProjetoAtivo(this.projetoAtivo().id, e.projAtivo.checked); });
     e.projNome.addEventListener('change', () => { if (!this.projetoAtivo()) return; this.projetoAtivo().nome = e.projNome.value; this.persist(); this.renderProjetoSelect(); this.renderTabelaProjetos(); });
     e.projCliente.addEventListener('change', () => { if (!this.projetoAtivo()) return; this.projetoAtivo().cliente = e.projCliente.value; this.persist(); this.renderTabelaProjetos(); });

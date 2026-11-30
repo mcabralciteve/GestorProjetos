@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Sora:wght@600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=20261130g">
+<link rel="stylesheet" href="css/style.css?v=20261130i">
 <script>
   // Aplica o tema guardado antes da primeira pintura da página, para não haver um "flash" do
   // tema claro antes do resto da app carregar.
@@ -198,6 +198,7 @@
                 </select>
               </label>
             </div>
+            <div class="calc-line" id="projConclusaoLinha" style="display:none;border-top:0;gap:8px;align-items:center;flex-wrap:wrap;"><span id="projConclusaoTexto"></span> <button type="button" class="btn btn-sm" id="btnProjConclusao">Indicar data</button></div>
             <label>Nome
               <input type="text" id="projNome" placeholder="Nome do projeto">
             </label>
@@ -1242,7 +1243,7 @@
     <div class="pagina-head">
       <h2>📈 Acompanhamento Financeiro</h2>
     </div>
-    <p class="pagina-sub">Evolução do proveito — Planeado (faturas previstas), Reconhecido (proveito pelo trabalho já feito, horas reais ÷ horas vendidas) e Faturado (faturas emitidas). Só leitura, só Administrador. Um projeto só entra aqui se tiver Valor Vendido e Horas Vendidas definidos.</p>
+    <p class="pagina-sub">Evolução do proveito — Planeado (faturas previstas), Reconhecido (proveito pelo trabalho já feito, horas reais ÷ horas vendidas; no mês da data real de conclusão, o valor vendido inteiro) e Faturado (faturas emitidas). Só leitura, só Administrador. Um projeto só entra aqui se tiver Valor Vendido e Horas Vendidas definidos.</p>
     <div class="filters" style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-bottom:6px;">
       <label class="zoom-label">Período <select id="finPeriodo">
         <option value="6m">Últimos 6 meses</option><option value="12m">Últimos 12 meses</option>
@@ -1258,6 +1259,7 @@
       <label class="zoom-label">Projeto <select id="finProjeto"><option value="">Todos</option></select></label>
       <button type="button" id="btnFinanceiroLimpar" class="ib" data-icone="filter-off" data-tip="Limpar filtros" aria-label="Limpar filtros"></button>
     </div>
+    <div id="finAvisos" class="prev-aviso" style="display:none;"></div>
     <div id="finKpis" class="an-kpis"></div>
     <div class="card"><h3 style="margin-top:0;">Evolução mensal acumulada</h3><div id="finGrafico"></div><div id="finLegenda" class="an-legenda"></div></div>
     <h3 style="margin-top:20px;">Detalhe mensal (total do âmbito selecionado)</h3>
@@ -1272,11 +1274,12 @@
   <div class="pagina">
     <div class="pagina-head">
       <h2>🔮 Previsão: reconhecimento, faturação e rentabilidade</h2>
-      <button type="button" id="btnPrevExportar" class="ib ib-pri" data-icone="upload" data-tip="Exportar o que está no ecrã (cenário, filtros e horizonte) para Excel" aria-label="Exportar o que está no ecrã (cenário, filtros e horizonte) para Excel"><span>Exportar</span></button>
+      <button type="button" id="btnPrevExportar" class="ib ib-pri" data-icone="upload" data-tip="Exportar o que está no ecrã (ano, cenário e filtros) para Excel" aria-label="Exportar o que está no ecrã (ano, cenário e filtros) para Excel"><span>Exportar</span></button>
     </div>
-    <p class="pagina-sub">Por mês, o trabalho a reconhecer e a faturação prevista dos projetos <b>já contratados</b> e, conforme o cenário, das <b>oportunidades</b> do CRM ponderadas pela probabilidade da etapa. O reconhecimento do contratado reparte o valor que falta reconhecer pelas horas que faltam no plano de cada projeto (e o que não tem horas, pelo tempo até ao fim do projeto); o das oportunidades, o valor ponderado pela duração prevista. Só leitura; só o Administrador.</p>
+    <p class="pagina-sub">Um ano civil, de janeiro a dezembro: o <b>realizado</b> nos meses já passados (horas registadas e faturas emitidas), realizado mais previsto no mês atual e a <b>previsão</b> nos seguintes — projetos <b>já contratados</b> e, conforme o cenário, <b>oportunidades</b> do CRM ponderadas pela probabilidade da etapa. O previsto do contratado reparte o valor que falta reconhecer pelas horas que faltam no plano de cada projeto (e o que não tem horas, pelo tempo até ao fim do projeto); o das oportunidades, o valor ponderado pela duração prevista. Só leitura; só o Administrador.</p>
     <div id="previsaoCorpo">
       <div class="filters" style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-bottom:12px;">
+        <label class="zoom-label">Ano <span class="prev-seg" id="prevAno"></span></label>
         <label class="zoom-label">Cenário
           <span class="prev-seg" id="prevCenario">
             <button type="button" data-prev-cenario="contratado" aria-pressed="false">Só contratado</button>
@@ -1286,23 +1289,22 @@
         <label class="zoom-label">Tipo <select id="prevTipo"><option value="">Todos</option></select></label>
         <label class="zoom-label">Direção <select id="prevDept"><option value="">Todas</option></select></label>
         <label class="zoom-label">Área <select id="prevEquipa"><option value="">Todas</option></select></label>
-        <label class="zoom-label">Horizonte <select id="prevHorizonte"></select></label>
         <button type="button" id="btnPrevLimpar" class="ib" data-icone="filter-off" data-tip="Limpar filtros" aria-label="Limpar filtros"></button>
       </div>
       <div id="prevKpis" class="an-kpis"></div>
       <div id="prevAvisos"></div>
       <div class="an-grelha an-grelha3" style="margin-bottom:14px;">
-        <div class="card"><h3 style="margin-top:0;">Reconhecimento previsto por mês (k€)</h3><div id="prevGrafRec"></div><div class="an-legenda" id="prevLegRec"></div></div>
-        <div class="card"><h3 style="margin-top:0;">Faturação prevista por mês (k€)</h3><div id="prevGrafFat"></div><div class="an-legenda" id="prevLegFat"></div></div>
+        <div class="card"><h3 style="margin-top:0;">Reconhecimento por mês (k€)</h3><div id="prevGrafRec"></div><div class="an-legenda" id="prevLegRec"></div></div>
+        <div class="card"><h3 style="margin-top:0;">Faturação por mês (k€)</h3><div id="prevGrafFat"></div><div class="an-legenda" id="prevLegFat"></div></div>
       </div>
       <div class="card" style="margin-bottom:14px;">
-        <h3 style="margin-top:0;">Receita prevista e custo das pessoas por mês (k€)</h3>
+        <h3 style="margin-top:0;">Receita e custo das pessoas por mês (k€)</h3>
         <div id="prevGrafMargem"></div><div class="an-legenda" id="prevLegMargem"></div>
       </div>
       <div class="card" style="margin-bottom:14px;">
-        <h3 style="margin-top:0;">Mapa mensal (k€) <span class="prev-sub">· o mês atual está assinalado</span></h3>
+        <h3 style="margin-top:0;">Mapa mensal (k€) <span class="prev-sub">· meses passados a cinzento; o mês atual está assinalado</span></h3>
         <div class="table-scroll"><table class="prev-mapa" id="prevMapa"></table></div>
-        <p class="prev-sub" style="margin:8px 0 0;">Reconhecimento = valor por reconhecer repartido pelas horas que faltam no Gantt (€/h = valor vendido ÷ horas vendidas), nunca acima do que falta; o que não tem horas no Gantt reparte-se pelos dias úteis até ao fim do projeto (prazo ultrapassado: mês atual; concluído ou sem data de fim: fica de fora). Faturação = faturas por emitir; as já atrasadas contam no mês atual.<br>Custo da equipa = dias úteis (sem feriados) × 8 h × preço de custo de cada pessoa, férias incluídas; o mês atual conta a partir de hoje. Custo das horas planeadas = horas por fazer no Gantt × preço de custo; a margem dos projetos compara-o só com a receita dessas horas. Só custos com pessoas (sem subcontratação, materiais ou custos indiretos).</p>
+        <p class="prev-sub" style="margin:8px 0 0;"><b>Realizado</b> = reconhecimento pelas horas registadas (valor vendido × horas ÷ horas vendidas; no mês da data de conclusão, o que faltar), como no Acompanhamento Financeiro, e faturas emitidas pelo mês de emissão. <b>Previsto</b> = valor por reconhecer repartido pelas horas que faltam no Gantt (€/h = valor vendido ÷ horas vendidas), nunca acima do que falta; o que não tem horas no Gantt reparte-se pelos dias úteis até ao fim do projeto (prazo ultrapassado: mês atual; sem data de fim: fica de fora); faturas por emitir, com as atrasadas no mês atual. Os projetos concluídos ou cancelados não têm reconhecimento previsto.<br>Custo da equipa = dias úteis (sem feriados) × 8 h × preço de custo atual de cada pessoa, férias incluídas, em meses inteiros. Margem dos projetos = receita das horas (registadas ou planeadas) − o custo dessas horas. Só custos com pessoas (sem subcontratação, materiais ou custos indiretos).</p>
       </div>
       <div class="card">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
@@ -1469,14 +1471,14 @@
 <script src="js/comentarios-logica.js?v=20261101a"></script>
 <script src="js/reunioes-logica.js?v=20261126a"></script>
 <script src="js/reunioes-ata.js?v=20261111a"></script>
-<script src="js/sync.js?v=20261130f"></script>
+<script src="js/sync.js?v=20261130g"></script>
 <script src="js/gantt.js?v=20261103a"></script>
 <script src="js/capacidade.js?v=20261124a"></script>
 <script src="js/portfolio-gantt.js?v=20261101a"></script>
 <script src="js/reserva-viatura.js?v=20261130a"></script>
-<script src="js/backup.js?v=20261127a"></script>
+<script src="js/backup.js?v=20261130a"></script>
 <script src="js/analise-horas.js?v=20261016b"></script>
-<script src="js/analise-financeira.js?v=20260929g"></script>
+<script src="js/analise-financeira.js?v=20261130a"></script>
 <script src="js/crm-logica.js?v=20261130c"></script>
 <script src="js/crm.js?v=20261130h"></script>
 <script src="js/orcamento-logica.js?v=20261010a"></script>
@@ -1492,8 +1494,8 @@
 <script src="js/sugestao-gantt.js?v=20261130e"></script>
 <script src="js/progresso-logica.js?v=20261108a"></script>
 <script src="js/xlsx-estilo.js?v=20261106a"></script>
-<script src="js/previsao-logica.js?v=20261127c"></script>
-<script src="js/previsao.js?v=20261127d"></script>
+<script src="js/previsao-logica.js?v=20261130a"></script>
+<script src="js/previsao.js?v=20261130b"></script>
 <script src="js/registo-comercial.js?v=20261019a"></script>
 <script src="js/dashboard-ordem.js?v=20261023a"></script>
 <script src="js/navegacao.js?v=20261112a"></script>
@@ -1507,6 +1509,6 @@
 <script src="js/reunioes.js?v=20261126a"></script>
 <script src="js/licencas-logica.js?v=20261116a"></script>
 <script src="js/licencas.js?v=20261116b"></script>
-<script src="js/app.js?v=20261130f"></script>
+<script src="js/app.js?v=20261130g"></script>
 </body>
 </html>

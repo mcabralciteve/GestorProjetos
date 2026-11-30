@@ -123,7 +123,7 @@ test('rentabilidade: o custo das horas segue o filtro Área, como o reconhecimen
   assert.equal(R.margemEquipa, null);
 });
 
-test('com data de fim: o backlog sem horas entra no reconhecimento, mas não na margem dos projetos; concluído fica de fora', () => {
+test('com data de fim: o backlog sem horas entra no reconhecimento, mas não na margem dos projetos; sem data de fim fica fora dos meses', () => {
   const { Previsao, PL, ctx } = montar();
   ctx.Capacidade = { HORAS_DIA: 8 };
   const S = ctx.App.state;
@@ -145,11 +145,34 @@ test('com data de fim: o backlog sem horas entra no reconhecimento, mas não na 
   Previsao.filtros.equipa = 'RPA';
   assert.equal(arred(PL.total(Previsao.filtrar(linhas)[0].rec.porMes, meses)), 2000);
   Previsao.filtros.equipa = '';
-  S.projetos.p1.estado = 'Concluído';
+  S.projetos.p1.dataFim = '';
   ({ linhas } = Previsao.calcular(HOJE, meses));
   assert.equal(arred(PL.total(linhas[0].rec.porMes, meses)), 7000);
   assert.match(Previsao.avisosSemHoras(linhas)[0], /não aparecem em nenhum mês/);
-  assert.match(Previsao.avisosSemHoras(linhas)[0], /data-prev-ir="estado" data-prev-id="p1"/);
+  assert.match(Previsao.avisosSemHoras(linhas)[0], /data-prev-ir="prazo" data-prev-id="p1"/);
+});
+
+test('concluído: sai do backlog, dos avisos e dos custos; ficam só as faturas por emitir', () => {
+  const { Previsao, PL, ctx } = montar();
+  const S = ctx.App.state;
+  S.recursos.forEach(r => { r.precoCusto = 20; });
+  S.feriados = [];
+  S.projetos.p1.estado = 'Concluído';
+  const meses = PL.mesesHorizonte(HOJE, 4);
+  const { linhas, custos, semDados } = Previsao.calcular(HOJE, meses);
+  assert.equal(linhas.length, 1);
+  assert.equal(linhas[0].rec, null);
+  assert.equal(linhas[0].fat.total, 3000);
+  assert.equal(custos.length, 0);
+  assert.equal(semDados.length, 0);
+  assert.equal(Previsao.avisosSemHoras(linhas).length, 0);
+  assert.match(Previsao.pressupostos(linhas[0], null), /Projeto concluído/);
+  Previsao.filtros.equipa = 'DCS';
+  assert.equal(Previsao.filtrar(linhas).length, 1);
+  // sem faturas por emitir, o projeto concluído nem aparece
+  Previsao.filtros.equipa = '';
+  S.projetos.p1.faturas = [];
+  assert.equal(Previsao.calcular(HOJE, meses).linhas.length, 0);
 });
 
 test('avisos: os primeiros nomes à vista e os restantes atrás de "mais N", todos presentes', () => {

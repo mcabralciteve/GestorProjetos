@@ -56,7 +56,7 @@ const Backup = {
     linhas.projetos = projetos.map(p => ({
       id: p.id, id_interno: p.idInterno || '', nome: p.nome, cliente: p.cliente || '', descricao: p.descricao || '',
       data_inicio: p.dataInicio || null, data_fim: p.dataFim || null, horas_vendidas: p.horasVendidas || 0,
-      valor_vendido: p.valorVendido || 0, estado: p.estado || 'Por iniciar', gestor_id: p.gestorId || null,
+      valor_vendido: p.valorVendido || 0, estado: p.estado || 'Por iniciar', data_conclusao: p.dataConclusao || null, gestor_id: p.gestorId || null,
       gestor_ids: JSON.stringify(PessoasLogica.gestoresDoProjeto(p)),
       tipo_referencia: p.tipoReferencia === 'interno' ? 'interno' : 'giaf',
       tipo_projeto: p.tipoProjeto || '', sem_faturacao: !!p.semFaturacao, proposta_link: p.propostaLink || '', conta_id: p.contaId || null,

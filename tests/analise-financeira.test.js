@@ -103,3 +103,40 @@ test('horas sem equipaId (pessoa sem equipa) caem em SEM_EQUIPA, não se perdem'
   assert.deepEqual(Object.keys(m.porEquipa), [F.SEM_EQUIPA]);
   assert.equal(m.porEquipa[F.SEM_EQUIPA].reconhecido, m.reconhecido);
 });
+
+// ---------- Conclusão do projeto ----------
+const base = (extra) => Object.assign({
+  valorVendido: 10000, horasVendidas: 100, faturas: [], meses: ['2026-01', '2026-02', '2026-03', '2026-04'],
+  horas: [{ data: '2026-01-10', equipaId: 'E1', valor: 40 }, { data: '2026-02-10', equipaId: 'E2', valor: 30 }]
+}, extra || {});
+
+test('concluído com menos horas: o que falta reconhece-se no mês da data de conclusão e fica daí em diante', () => {
+  const c = F.curvaProjeto(base({ dataConclusao: '2026-03-17' }));
+  assert.deepEqual(['2026-01', '2026-02', '2026-03', '2026-04'].map(m => c.porMes[m].reconhecido), [4000, 7000, 10000, 10000]);
+  // a repartição por equipa mantém a quota de horas, agora sobre o valor inteiro
+  assert.equal(Math.round(c.porMes['2026-03'].porEquipa.E1.reconhecido), 5714);
+  assert.equal(Math.round(c.porMes['2026-03'].porEquipa.E1.reconhecido + c.porMes['2026-03'].porEquipa.E2.reconhecido), 10000);
+});
+
+test('a data real manda: no último dia do mês conta nesse mês; sem data (ou cancelado) fica só o das horas', () => {
+  assert.equal(F.curvaProjeto(base({ dataConclusao: '2026-02-28' })).porMes['2026-02'].reconhecido, 10000);
+  assert.equal(F.curvaProjeto(base({ dataConclusao: '' })).porMes['2026-04'].reconhecido, 7000);
+  assert.equal(F.curvaProjeto(base()).porMes['2026-04'].reconhecido, 7000);
+});
+
+test('concluído sem horas nenhumas: o valor vai para a equipa do projeto', () => {
+  const c = F.curvaProjeto(base({ horas: [], equipaIdProjeto: 'EP', dataConclusao: '2026-02-05' }));
+  assert.equal(c.porMes['2026-01'].reconhecido, 0);
+  assert.equal(c.porMes['2026-02'].porEquipa.EP.reconhecido, 10000);
+});
+
+test('por reconhecer pelas horas e validação da data de conclusão', () => {
+  assert.equal(F.porReconhecerPelasHoras(10000, 100, 70), 3000);
+  assert.equal(F.porReconhecerPelasHoras(10000, 100, 130), 0);
+  assert.equal(F.porReconhecerPelasHoras(10000, 0, 5), 0);
+  assert.equal(F.erroDataConclusao('2026-11-30', '2026-11-30'), '');
+  assert.match(F.erroDataConclusao('', '2026-11-30'), /Indica/);
+  assert.match(F.erroDataConclusao('2026-12-01', '2026-11-30'), /futuro/);
+  assert.match(F.erroDataConclusao('2026-02-30', '2026-11-30'), /não é válida/);
+  assert.match(F.erroDataConclusao('0026-02-01', '2026-11-30'), /não é válida/);
+});

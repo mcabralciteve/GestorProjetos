@@ -7,6 +7,8 @@
 // Vocabulário (todos acumulados desde o início do projeto até ao FIM de cada mês):
 //   Planeado    = soma das faturas com dataPrevista até esse mês (emitidas ou não)
 //   Reconhecido = valorVendido × min(1, horas reais acumuladas ÷ horas vendidas)   — o proveito
+//                 A partir do mês da data real de conclusão do projeto, o valorVendido inteiro (o que as horas não
+//                 cobriram reconhece-se no fecho). Um projeto cancelado fica só com o reconhecido pelas horas.
 //   Faturado    = soma das faturas emitida=true com dataEmissao até esse mês
 //
 // A repartição por equipa usa sempre a MESMA chave nas três curvas — a quota de horas de cada
@@ -37,6 +39,19 @@ const AnaliseFinanceira = {
     return this._iso(new Date(Date.UTC(ano, mes, 0)));
   },
 
+  // O que as horas ainda não reconheceram do valor vendido (0 se o projeto não tem valor e horas vendidas).
+  porReconhecerPelasHoras(valorVendido, horasVendidas, horasReais) {
+    if (!(valorVendido > 0) || !(horasVendidas > 0)) return 0;
+    return valorVendido - valorVendido * Math.min(1, (horasReais || 0) / horasVendidas);
+  },
+  // A data de conclusão é a real: obrigatória e nunca no futuro. Devolve a razão da recusa, ou '' se serve.
+  erroDataConclusao(data, hojeISO) {
+    if (!data) return 'Indica a data em que o projeto foi concluído.';
+    if (!/^20\d\d-\d\d-\d\d$/.test(data) || this._iso(this._utc(data)) !== data) return 'A data de conclusão não é válida.';
+    if (data > hojeISO) return 'A data de conclusão é a data real: não pode ser no futuro.';
+    return '';
+  },
+
   // Curva mensal de UM projeto. Devolve null se não tiver orçamento de horas definido (mesmo
   // critério já usado em Portefólio/avaliarOrcamentoProjeto — "Sem orçamento de horas definido").
   //   valorVendido, horasVendidas: number
@@ -44,8 +59,9 @@ const AnaliseFinanceira = {
   //   horas: [{ data: 'AAAA-MM-DD', equipaId, valor: horas }]
   //   faturas: [{ dataPrevista, valor, emitida, dataEmissao }]
   //   meses: ['AAAA-MM', ...] por ordem cronológica (ver mesesEntre)
+  //   dataConclusao: data real de conclusão — só para projetos concluídos ('' nos outros, cancelados incluídos)
   // Devolve: { porMes: { 'AAAA-MM': { horasTotal, reconhecido, planeado, faturado, porEquipa: { equipaId: { horas, share, reconhecido, planeado, faturado } } } } }
-  curvaProjeto({ valorVendido, horasVendidas, equipaIdProjeto, horas, faturas, meses }) {
+  curvaProjeto({ valorVendido, horasVendidas, equipaIdProjeto, horas, faturas, meses, dataConclusao }) {
     if (!horasVendidas) return null;
     valorVendido = valorVendido || 0;
     horas = horas || [];
@@ -55,7 +71,8 @@ const AnaliseFinanceira = {
       const fimM = this.fimDoMes(mesChave);
       const horasAteM = horas.filter(h => h.data <= fimM);
       const horasTotal = horasAteM.reduce((s, h) => s + (h.valor || 0), 0);
-      const reconhecido = valorVendido * Math.min(1, horasTotal / horasVendidas);
+      const fechado = !!dataConclusao && dataConclusao <= fimM;
+      const reconhecido = fechado ? valorVendido : valorVendido * Math.min(1, horasTotal / horasVendidas);
       const planeado = faturas.filter(f => f.dataPrevista && f.dataPrevista <= fimM).reduce((s, f) => s + (f.valor || 0), 0);
       const faturado = faturas.filter(f => f.emitida && f.dataEmissao && f.dataEmissao <= fimM).reduce((s, f) => s + (f.valor || 0), 0);
       const porEquipa = {};
@@ -69,11 +86,12 @@ const AnaliseFinanceira = {
           const share = horasEq / horasTotal;
           porEquipa[equipaId] = { horas: horasEq, share, reconhecido: reconhecido * share, planeado: planeado * share, faturado: faturado * share };
         });
-      } else if (planeado || faturado) {
+      } else if (planeado || faturado || reconhecido) {
         // Ainda sem nenhuma hora lançada, mas já há faturas planeadas/emitidas (ex.: adiantamento
-        // no arranque) — atribui-se à equipa própria do projeto, a única pista que existe nesta fase.
+        // no arranque) ou o projeto foi concluído sem horas — atribui-se à equipa própria do projeto,
+        // a única pista que existe nesse caso.
         const chave = equipaIdProjeto || this.SEM_EQUIPA;
-        porEquipa[chave] = { horas: 0, share: 1, reconhecido: 0, planeado, faturado };
+        porEquipa[chave] = { horas: 0, share: 1, reconhecido, planeado, faturado };
       }
       porMes[mesChave] = { horasTotal, reconhecido, planeado, faturado, porEquipa };
     });

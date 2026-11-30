@@ -34,6 +34,57 @@ const PrevisaoLogica = {
     return out;
   },
   vazio(meses) { const o = {}; meses.forEach(m => { o[m] = 0; }); return o; },
+  // Os doze meses 'AAAA-MM' de um ano civil.
+  mesesDoAno(ano) { return Array.from({ length: 12 }, (_, i) => `${ano}-${String(i + 1).padStart(2, '0')}`); },
+  // Anos que se podem ver: desde o mais antigo com dados (no máximo 5 anos para trás) até "aFrente" anos depois do atual.
+  anosComDados(datas, hojeISO, aFrente) {
+    const atual = Number(hojeISO.slice(0, 4));
+    let primeiro = atual;
+    (datas || []).forEach(d => { const a = /^20\d\d-/.test(d || '') ? Number(d.slice(0, 4)) : atual; if (a < primeiro && a >= atual - 5) primeiro = a; });
+    return Array.from({ length: atual + (aFrente === undefined ? 2 : aFrente) - primeiro + 1 }, (_, i) => primeiro + i);
+  },
+
+  // ---------- Realizado (meses já passados e o que já aconteceu no mês atual) ----------
+  // De UM projeto, em cada um dos "meses" até ao atual: o reconhecido pelas horas registadas — o mesmo método do Acompanhamento
+  // Financeiro, com o fecho no mês da data de conclusão — e as faturas emitidas (pelo mês de emissão). No mês atual conta tudo o que
+  // está registado, mesmo com data mais à frente, para que realizado + previsto dê o valor do projeto. Os meses futuros ficam a zero.
+  //   horas: [{ data, equipaId, valor }]; faturas: [{ emitida, dataEmissao, valor }]; dataConclusao: só nos concluídos.
+  // Devolve { rec, fat, recPorEquipa: { equipaId: { mês: € } } }. A parte de cada equipa num mês é a sua quota das horas desse mês
+  // (num mês sem horas — o do fecho —, a das horas acumuladas; sem horas nenhumas, fica na equipa do projeto).
+  realizadoDoProjeto({ valorVendido, horasVendidas, equipaProjeto, horas, faturas, dataConclusao, hojeISO, meses }) {
+    const mesHoje = hojeISO.slice(0, 7);
+    const rec = this.vazio(meses), fat = this.vazio(meses), recPorEquipa = {};
+    const mesDe = iso => { const m = String(iso || '').slice(0, 7); return m > mesHoje ? mesHoje : m; };
+    (faturas || []).forEach(f => {
+      if (!f.emitida || !f.dataEmissao || !(f.valor > 0)) return;
+      const m = mesDe(f.dataEmissao);
+      if (m in fat) fat[m] += f.valor;
+    });
+    if (!(valorVendido > 0) || !(horasVendidas > 0)) return { rec, fat, recPorEquipa };
+    const porMes = {};                                      // mês → { equipa → horas }
+    (horas || []).forEach(h => {
+      const m = mesDe(h.data), eq = h.equipaId || equipaProjeto || '';
+      const alvo = porMes[m] || (porMes[m] = {});
+      alvo[eq] = (alvo[eq] || 0) + (h.valor || 0);
+    });
+    const fecho = dataConclusao ? mesDe(dataConclusao) : '';
+    const soma = o => Object.values(o).reduce((t, v) => t + v, 0);
+    const acumEq = {};
+    let acum = 0, anterior = 0;
+    [...new Set([...Object.keys(porMes), ...(fecho ? [fecho] : []), ...meses])].filter(m => m <= mesHoje).sort().forEach(m => {
+      const doMes = porMes[m] || {};
+      Object.entries(doMes).forEach(([eq, h]) => { acumEq[eq] = (acumEq[eq] || 0) + h; acum += h; });
+      const total = fecho && fecho <= m ? valorVendido : valorVendido * Math.min(1, acum / horasVendidas);
+      const doValor = total - anterior;
+      anterior = total;
+      if (!(m in rec) || Math.abs(doValor) < 0.005) return;
+      rec[m] = doValor;
+      const base = soma(doMes) > 0 ? doMes : (acum > 0 ? acumEq : { [equipaProjeto || '']: 1 });
+      const t = soma(base);
+      Object.entries(base).forEach(([eq, h]) => { const parte = recPorEquipa[eq] || (recPorEquipa[eq] = this.vazio(meses)); parte[m] += doValor * h / t; });
+    });
+    return { rec, fat, recPorEquipa };
+  },
 
   // Reparte "horas" de uma tarefa pelos meses, em partes iguais por dia útil de max(inicio, hoje) a fim. Uma tarefa que já
   // devia ter acabado (fim antes de hoje) mas ainda tem horas por fazer põe-nas no mês atual. Devolve { 'AAAA-MM': horas }.
@@ -154,18 +205,20 @@ const PrevisaoLogica = {
   },
 
   // Faturas por emitir de UM projeto, por mês. faturas: [{ dataPrevista, valor, emitida }]. As com data anterior ao mês atual
-  // ficam no mês atual ("em atraso"); as depois do horizonte ficam de fora ("foraDoHorizonte"); as sem data são "semData".
+  // ficam no mês atual ("em atraso"); as que caem fora dos "meses" ficam de fora ("foraDoHorizonte"; "depois" = as posteriores ao
+  // último desses meses); as sem data são "semData".
   faturacaoContratada({ faturas, hojeISO, meses }) {
     const porMes = this.vazio(meses);
     const mesHoje = hojeISO.slice(0, 7);
-    const r = { porMes, emAtraso: 0, nEmAtraso: 0, foraDoHorizonte: 0, semData: 0, total: 0 };
+    const r = { porMes, emAtraso: 0, nEmAtraso: 0, foraDoHorizonte: 0, depois: 0, semData: 0, total: 0 };
+    const ultimo = meses[meses.length - 1];
     (faturas || []).forEach(f => {
       if (f.emitida || !(f.valor > 0)) return;
       r.total += f.valor;
       if (!f.dataPrevista) { r.semData += f.valor; return; }
       let m = f.dataPrevista.slice(0, 7);
       if (m < mesHoje) { m = mesHoje; r.emAtraso += f.valor; r.nEmAtraso++; }
-      if (m in porMes) porMes[m] += f.valor; else r.foraDoHorizonte += f.valor;
+      if (m in porMes) porMes[m] += f.valor; else { r.foraDoHorizonte += f.valor; if (m > ultimo) r.depois += f.valor; }
     });
     return r;
   },
@@ -277,19 +330,22 @@ const PrevisaoLogica = {
     return n;
   },
   // Custo da equipa por mês: cada pessoa custa dias úteis × horasDia × custo/hora — férias incluídas (o salário é pago), feriados não.
-  // O mês atual conta só a partir de hoje (como o reconhecimento, que é o trabalho que falta). Quem tem data de saída conta até
-  // esse dia; uma pessoa inativa sem data de saída não conta. pessoas: [{ id, precoCusto, ativo, dataSaida }].
-  custoEquipa({ pessoas, meses, hojeISO, feriados, horasDia }) {
+  // Por omissão o mês atual conta só a partir de hoje (o que falta); com desdeISO = '' os meses contam inteiros (mapa do ano civil,
+  // que inclui o já realizado). Quem tem data de saída conta até esse dia; uma pessoa inativa sem data de saída não conta.
+  // pessoas: [{ id, precoCusto, ativo, dataSaida }].
+  custoEquipa({ pessoas, meses, hojeISO, feriados, horasDia, desdeISO }) {
     const porMes = this.vazio(meses), semCusto = [];
+    const desde = desdeISO === undefined ? hojeISO : desdeISO;
+    const corte = desde || (meses.length ? meses[0] + '-01' : hojeISO);
     let nPessoas = 0;
     const dias = new Map();                                        // "mês|até" → dias úteis (quase toda a gente partilha o mesmo)
     (pessoas || []).forEach(p => {
-      if (p.dataSaida ? p.dataSaida < hojeISO : p.ativo === false) return;
+      if (p.dataSaida ? p.dataSaida < corte : p.ativo === false) return;
       if (!(p.precoCusto > 0)) { semCusto.push(p.id); return; }
       nPessoas++;
       meses.forEach(m => {
         const chave = m + '|' + (p.dataSaida || '');
-        if (!dias.has(chave)) dias.set(chave, this.diasUteisDoMes(m, feriados, hojeISO, p.dataSaida || null));
+        if (!dias.has(chave)) dias.set(chave, this.diasUteisDoMes(m, feriados, desde, p.dataSaida || null));
         porMes[m] += dias.get(chave) * (horasDia || 8) * p.precoCusto;
       });
     });
