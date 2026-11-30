@@ -171,6 +171,19 @@ const CrmLogica = {
     return doOp.find(p => p.estado === 'aceite') || doOp.slice().sort((a, b) => (b.versao || 0) - (a.versao || 0))[0] || null;
   },
 
+  // O tipo de oportunidade com que os ecrãs abrem: Serviços; se não houver nenhum com esse nome, o primeiro da lista.
+  tipoPorDefeito(tipos) {
+    return (tipos || []).find(t => /^servic/.test(this.normalizarNome(t.nome))) || (tipos || [])[0] || null;
+  },
+
+  // Pesquisa por palavras, sem acentos nem maiúsculas: cada palavra do texto tem de aparecer nalgum dos campos (não tem de
+  // ser o mesmo — "nosdil chatbot" encontra pela conta e pelo título). Texto vazio: corresponde sempre.
+  correspondePesquisa(texto, campos) {
+    const n = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+    const alvo = (campos || []).map(n);
+    return n(texto).split(/\s+/).filter(Boolean).every(palavra => alvo.some(c => c.includes(palavra)));
+  },
+
   // Referências a mostrar no cartão de uma oportunidade: as das propostas (por ordem de versão). Quando nenhuma proposta tem
   // referência, a GIAF da oportunidade (ou a do projeto ligado), com proposta null. Sem nenhuma referência, as propostas ficam com ref ''.
   referenciasDoCartao(op, propostas, projeto) {

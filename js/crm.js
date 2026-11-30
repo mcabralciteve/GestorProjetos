@@ -22,7 +22,7 @@ const Crm = {
   // Ordenação das listas (clique no cabeçalho da coluna): { k: coluna, dir: 'asc'|'desc' } por lista.
   ord: { ops: { k: 'fecho', dir: 'asc' }, contas: { k: 'nome', dir: 'asc' }, contactos: { k: 'nome', dir: 'asc' }, propostas: { k: 'envio', dir: 'desc' } },
   filtros: {
-    op: { tipoId: '', vista: 'quadro', resp: 'todos', estado: 'abertas', texto: '', depts: [], areas: [] },
+    op: { tipoId: null, vista: 'quadro', resp: 'todos', estado: 'abertas', texto: '', depts: [], areas: [] },   // tipoId null = ainda o por defeito; '' = Todos (lista)
     contas: { texto: '', estado: '', resp: '' },
     contactos: { texto: '' },
     propostas: { texto: '', estado: '' },
@@ -425,9 +425,19 @@ const Crm = {
         if (f.estado === 'ganhas' && cat !== 'ganha') return false;
         if (f.estado === 'perdidas' && cat !== 'perdida') return false;
       }
-      const conta = this.idx.conta.get(op.conta_id);
-      return this.contem(f.texto, op.titulo, conta && conta.nome, op.referencia_giaf);
+      return !String(f.texto || '').trim() || CrmLogica.correspondePesquisa(f.texto, this.camposPesquisaOp(op));
     });
+  },
+  // Onde procura a caixa "Pesquisar" das oportunidades: o que se vê no cartão e o que ajuda a lá chegar.
+  camposPesquisaOp(op) {
+    const conta = this.idx.conta.get(op.conta_id) || {};
+    const projeto = op.projeto_id ? App.state.projetos[op.projeto_id] : null;
+    const contacto = this.d.contactos.find(c => c.id === op.contacto_id) || {};
+    const responsavel = App.state.recursos.find(r => r.id === op.responsavel_id) || {};
+    return [op.titulo, conta.nome, conta.nif,
+      op.referencia_giaf, ...this.d.propostas.filter(p => p.oportunidade_id === op.id).map(p => p.referencia_giaf),
+      projeto && projeto.idInterno, projeto && projeto.nome,
+      responsavel.nome, contacto.nome, contacto.email, op.origem, op.descricao];
   },
   htmlKpisOps() {
     const baseKpi = this.opsFiltradas(true);
@@ -447,7 +457,7 @@ const Crm = {
     const tipos = this.tiposAtivos();
     if (!tipos.length) { el.innerHTML = this.vazioHtml('Ainda não há tipos de oportunidade. O Administrador define-os em Configurações → Funil CRM.'); return; }
     // O quadro precisa de UM tipo (cada tipo tem as suas etapas); na lista pode ver-se tudo.
-    if (f.vista === 'quadro' && !this.idx.tipo.get(f.tipoId)) f.tipoId = tipos[0].id;
+    if (f.tipoId === null || (f.vista === 'quadro' && !this.idx.tipo.get(f.tipoId))) f.tipoId = CrmLogica.tipoPorDefeito(tipos).id;
     const kpis = this.htmlKpisOps();
     const tipoSel = `<label class="zoom-label">Tipo <select data-crm-filtro="op.tipoId">${f.vista === 'lista' ? '<option value="">Todos</option>' : ''}${this.opcoes(tipos, f.tipoId, t => t.nome)}</select></label>`;
     const estadoSel = f.vista === 'lista'
@@ -457,7 +467,8 @@ const Crm = {
       <label class="zoom-label">Responsável <select data-crm-filtro="op.resp"><option value="todos"${f.resp === 'todos' ? ' selected' : ''}>Todos</option><option value="meus"${f.resp === 'meus' ? ' selected' : ''}>As minhas</option></select></label>
       ${this.htmlFiltrosArea()}
       ${estadoSel}
-      <label class="zoom-label">Pesquisar <input type="text" data-crm-filtro="op.texto" value="${escapeAttr(f.texto)}" placeholder="Título ou conta…"></label>
+      <label class="zoom-label">Pesquisar <input type="text" data-crm-filtro="op.texto" value="${escapeAttr(f.texto)}" placeholder="Cliente, título, referência…" style="min-width:230px;"
+        title="Procura no cliente (nome e NIF), título, referências (proposta, oportunidade e projeto), nome do projeto, responsável, contacto, origem e descrição. Com várias palavras, têm de aparecer todas."></label>
       <span class="crm-barra-fim">
         <button type="button" class="ib${f.vista === 'quadro' ? ' ativo' : ''}" data-crm-acao="vista" data-valor="quadro" data-tip="Quadro: colunas por etapa, arrasta os cartões" aria-label="Vista em quadro">${Icones.svg('layout-kanban')}</button>
         <button type="button" class="ib${f.vista === 'lista' ? ' ativo' : ''}" data-crm-acao="vista" data-valor="lista" data-tip="Lista editável" aria-label="Vista em lista">${Icones.svg('list')}</button>
@@ -953,7 +964,7 @@ const Crm = {
     if (id && !op) return;
     const filtroTipo = this.filtros.op.tipoId;
     const o = op || {
-      id: null, conta_id: contaPre || '', contacto_id: null, tipo_id: this.idx.tipo.get(filtroTipo) ? filtroTipo : tipos[0].id,
+      id: null, conta_id: contaPre || '', contacto_id: null, tipo_id: this.idx.tipo.get(filtroTipo) ? filtroTipo : CrmLogica.tipoPorDefeito(tipos).id,
       etapa_id: '', titulo: '', descricao: '', valor_estimado: 0, data_prevista_fecho: null,
       responsavel_id: this.meuRecursoId(), origem: '', referencia_giaf: '', motivo_perda_id: null, motivo_perda_notas: '', projeto_id: null
     };

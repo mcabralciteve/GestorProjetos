@@ -109,6 +109,24 @@ test('propostas: versão seguinte, validações e proposta vigente', () => {
   assert.equal(C.validarProposta({ valor: 1, versao: 1, estado: 'enviada' }).length, 1);
 });
 
+test('tipo por defeito: Serviços; sem ele, o primeiro', () => {
+  const tipos = [{ id: 'a', nome: 'Projetos de I&D' }, { id: 'b', nome: 'Serviços' }];
+  assert.equal(C.tipoPorDefeito(tipos).id, 'b');
+  assert.equal(C.tipoPorDefeito([{ id: 'a', nome: 'Projetos de I&D' }]).id, 'a');
+  assert.equal(C.tipoPorDefeito([]), null);
+});
+
+test('pesquisa: sem acentos nem maiúsculas, e todas as palavras, mesmo em campos diferentes', () => {
+  const campos = ['Customer Tracker Chatbot', 'Nosdil - S.A', '2026/829-01', 'Fiação da Graça', null, undefined];
+  assert.equal(C.correspondePesquisa('', campos), true);
+  assert.equal(C.correspondePesquisa('  ', campos), true);
+  assert.equal(C.correspondePesquisa('FIACAO graca', campos), true);
+  assert.equal(C.correspondePesquisa('nosdil chatbot', campos), true);
+  assert.equal(C.correspondePesquisa('829-01', campos), true);
+  assert.equal(C.correspondePesquisa('nosdil roadmap', campos), false);
+  assert.equal(C.correspondePesquisa('x', []), false);
+});
+
 test('referências do cartão: as das propostas; sem nenhuma, a da oportunidade ou do projeto ligado', () => {
   const ps = [
     { id: 'b', oportunidade_id: 'o1', versao: 2, referencia_giaf: '2026/829-02' },
