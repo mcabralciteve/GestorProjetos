@@ -1183,6 +1183,10 @@ input.crm-invalido{border-color:var(--vermelho);outline:1px solid var(--vermelho
 .crm-campo-novo>label{flex:1;min-width:0;}
 .crm-campo-novo>.btn{margin-bottom:6px;white-space:nowrap;flex-shrink:0;}
 .crm-campo-novo>.btn:disabled{opacity:.45;cursor:default;}
+/* Detalhes (só leitura) de uma conta ou de um contacto. */
+.crm-ficha{display:grid;grid-template-columns:minmax(110px,max-content) 1fr;gap:5px 14px;margin:0 0 6px;font-size:13px;}
+.crm-ficha dt{color:var(--cinza-500);}
+.crm-ficha dd{margin:0;min-width:0;overflow-wrap:anywhere;white-space:pre-line;}
 /* Em ecrãs estreitos o botão passa para baixo do campo, para este não ficar apertado. */
 @media (max-width:520px){.crm-campo-novo{flex-direction:column;align-items:stretch;gap:0;}.crm-campo-novo>label{flex:none;margin-bottom:3px;}}
 /* Janela aberta por cima de outra (Crm.abrirPorCima) — a de baixo fica como estava. */

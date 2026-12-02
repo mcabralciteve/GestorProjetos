@@ -103,6 +103,8 @@ const CrmLogica = {
       .replace(/\s+/g, ' ').trim();
   },
   soDigitos(s) { return String(s || '').replace(/\D+/g, ''); },
+  // Nº GIAF (entidade no sistema interno) para comparar: sem espaços nem zeros à esquerda.
+  chaveGiaf(s) { return String(s || '').replace(/\s+/g, '').toLowerCase().replace(/^0+(?=\d)/, ''); },
 
   // ---------- Filtro das oportunidades por departamento e área ----------
   // A área de uma oportunidade é a sua equipa (equipa_id) e o departamento é o dessa equipa; sem área: '__sem' nos dois.
@@ -134,12 +136,14 @@ const CrmLogica = {
     });
     return [...m.values()].sort((a, b) => Number(a.chave === '__sem') - Number(b.chave === '__sem') || a.nome.localeCompare(b.nome, 'pt'));
   },
-  // Primeira conta que já tenha o mesmo NIF (só dígitos, não vazio) ou o mesmo nome normalizado.
-  duplicadoConta(contas, { nome, nif }, ignorarId) {
+  // Primeira conta que já tenha o mesmo Nº GIAF, o mesmo NIF (só dígitos, não vazio) ou o mesmo nome normalizado.
+  duplicadoConta(contas, { nome, nif, numero_giaf }, ignorarId) {
+    const giaf = this.chaveGiaf(numero_giaf);
     const nifN = this.soDigitos(nif);
     const nomeN = this.normalizarNome(nome);
     return contas.find(c => {
       if (ignorarId && c.id === ignorarId) return false;
+      if (giaf && this.chaveGiaf(c.numero_giaf) === giaf) return true;
       if (nifN && this.soDigitos(c.nif) === nifN) return true;
       return !!nomeN && this.normalizarNome(c.nome) === nomeN;
     }) || null;
@@ -375,6 +379,7 @@ const CrmLogica = {
 
   CAMPOS_CONTA: [
     { k: 'nome', rotulo: 'Nome', obrig: true, aliases: ['nome', 'name', 'empresa', 'cliente', 'razao social', 'organizacao', 'organization', 'company', 'conta', 'account', 'account name', 'designacao', 'denominacao'] },
+    { k: 'numero_giaf', rotulo: 'Nº GIAF', aliases: ['giaf', 'n giaf', 'no giaf', 'nr giaf', 'num giaf', 'numero giaf', 'codigo giaf', 'cod giaf', 'n cliente', 'nr cliente', 'numero cliente', 'codigo cliente', 'cod cliente'] },
     { k: 'nif', rotulo: 'NIF', aliases: ['nif', 'nipc', 'contribuinte', 'vat', 'vat id', 'vat number', 'tax id', 'n fiscal', 'numero fiscal', 'nr contribuinte'] },
     { k: 'setor', rotulo: 'Setor', aliases: ['setor', 'sector', 'industria', 'industry', 'cae', 'atividade', 'area de atividade'] },
     { k: 'dimensao', rotulo: 'Dimensão', aliases: ['dimensao', 'dimension', 'size', 'tamanho', 'dimensao empresa'] },
@@ -476,14 +481,15 @@ const CrmLogica = {
       const nome = this._cel(linha, mapa.nome);
       if (!nome) { r.invalidas.push({ linha: nl, motivo: 'Sem nome' }); return; }
       const nif = this._cel(linha, mapa.nif);
-      const dup = this.duplicadoConta(aceites, { nome, nif });
+      const numeroGiaf = this._cel(linha, mapa.numero_giaf);
+      const dup = this.duplicadoConta(aceites, { nome, nif, numero_giaf: numeroGiaf });
       if (dup) {
         const existente = existentes.includes(dup) ? dup : null;
         if (existente && opts.atualizarExistentes && !tratadas.has(existente.id)) {
           tratadas.add(existente.id);
           // Atualiza só o que o ficheiro TRAZ e é diferente; vazio nunca apaga.
           const cmp = this.compararConta(existente, {
-            nif, setor: this._cel(linha, mapa.setor), dimensao: this.normalizarDimensao(this._cel(linha, mapa.dimensao)),
+            numero_giaf: numeroGiaf, nif, setor: this._cel(linha, mapa.setor), dimensao: this.normalizarDimensao(this._cel(linha, mapa.dimensao)),
             morada: this.comporMorada(this._cel(linha, mapa.morada), this._cel(linha, mapa.cp), this._cel(linha, mapa.localidade)),
             website: this.normalizarWebsite(this._cel(linha, mapa.website)),
             estado: mapa.estado >= 0 ? this.reconhecerEstadoConta(this._cel(linha, mapa.estado)) : null, notas: this._cel(linha, mapa.notas),
@@ -497,7 +503,7 @@ const CrmLogica = {
         return;
       }
       const conta = {
-        nome, nif, setor: this._cel(linha, mapa.setor), dimensao: this.normalizarDimensao(this._cel(linha, mapa.dimensao)),
+        nome, numero_giaf: numeroGiaf, nif, setor: this._cel(linha, mapa.setor), dimensao: this.normalizarDimensao(this._cel(linha, mapa.dimensao)),
         morada: this.comporMorada(this._cel(linha, mapa.morada), this._cel(linha, mapa.cp), this._cel(linha, mapa.localidade)),
         website: this.normalizarWebsite(this._cel(linha, mapa.website)),
         estado: this.normalizarEstadoConta(this._cel(linha, mapa.estado), opts.estadoPadrao), notas: this._cel(linha, mapa.notas),
@@ -513,6 +519,11 @@ const CrmLogica = {
   compararConta(ex, n) {
     const patch = {}, mudancas = [], avisos = [];
     const alt = (k, para) => { mudancas.push({ k, de: ex[k], para }); patch[k] = para; };
+    // Nº GIAF e NIF identificam a conta: só se preenchem quando estão vazios; se forem diferentes, avisa-se.
+    if (n.numero_giaf) {
+      if (!this.chaveGiaf(ex.numero_giaf)) alt('numero_giaf', n.numero_giaf);
+      else if (this.chaveGiaf(ex.numero_giaf) !== this.chaveGiaf(n.numero_giaf)) avisos.push(`"${ex.nome}" já tem o Nº GIAF ${ex.numero_giaf}; o ficheiro traz ${n.numero_giaf} — não alterado`);
+    }
     if (n.nif) {
       if (!this.soDigitos(ex.nif)) alt('nif', n.nif);
       else if (this.soDigitos(ex.nif) !== this.soDigitos(n.nif)) avisos.push(`"${ex.nome}" já tem o NIF ${ex.nif}; o ficheiro traz ${n.nif} — NIF não alterado`);
@@ -885,7 +896,7 @@ const CrmLogica = {
     const unir = (a, b) => { const ra = raiz(a), rb = raiz(b); if (ra !== rb) pai.set(rb, ra); };
     const porChave = new Map();
     contas.forEach(c => {
-      [this.soDigitos(c.nif) && 'nif:' + this.soDigitos(c.nif), this.normalizarNome(c.nome) && 'nome:' + this.normalizarNome(c.nome)].filter(Boolean).forEach(k => {
+      [this.chaveGiaf(c.numero_giaf) && 'giaf:' + this.chaveGiaf(c.numero_giaf), this.soDigitos(c.nif) && 'nif:' + this.soDigitos(c.nif), this.normalizarNome(c.nome) && 'nome:' + this.normalizarNome(c.nome)].filter(Boolean).forEach(k => {
         if (porChave.has(k)) unir(porChave.get(k), c.id); else porChave.set(k, c.id);
       });
     });
