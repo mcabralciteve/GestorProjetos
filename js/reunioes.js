@@ -442,11 +442,12 @@ const Reunioes = {
     const r = this.atual, ed = this.podeEditarAtual(), d = ed ? '' : ' disabled';
     const meta = r.id ? `Criada por ${escapeHtml(r.criado_por_nome || '—')} em ${escapeHtml(this.L.formatarDataHora(r.criado_em))}${r.atualizado_em && r.atualizado_em !== r.criado_em ? ` · última edição por ${escapeHtml(r.atualizado_por_nome || '—')} em ${escapeHtml(this.L.formatarDataHora(r.atualizado_em))}` : ''}` : 'Reunião nova (ainda não gravada).';
     const secao = (id, titulo, html) => `<div class="card reu-card"><h4 class="crm-h">${titulo}</h4><div id="${id}">${html}</div></div>`;
-    this.corpo().innerHTML = `<div class="reu-topo">
+    this.corpo().innerHTML = `<div class="reu-topo reu-barra">
         <button type="button" class="btn btn-sm" data-reu-acao="voltar">← Reuniões</button>
         <b class="reu-topo-titulo">${r.id ? 'Reunião' : 'Nova reunião'}</b>
+        <span class="reu-barra-nome" id="reuBarraNome"></span>
         ${ed ? '' : '<span class="hint">Só podes ler esta reunião (não és quem a criou nem gere o projeto).</span>'}
-        <span class="crm-barra-fim">${ed ? '<button type="button" class="btn btn-primary" data-reu-acao="guardar">Guardar</button>' : ''}
+        <span class="crm-barra-fim">${ed ? '<span class="reu-barra-estado" id="reuBarraEstado" role="status"></span><button type="button" class="btn btn-primary" data-reu-acao="guardar" title="Guardar (Ctrl+S)">Guardar</button>' : ''}
           ${ed && r.id ? '<button type="button" class="btn btn-danger" data-reu-acao="eliminar">Eliminar</button>' : ''}</span>
       </div>
       <p class="hint" style="margin:0 0 10px">${meta}</p>
@@ -459,6 +460,43 @@ const Reunioes = {
       ${secao('reuSecFich', 'Documentos', this.secFicheiros())}
       ${secao('reuSecAta', 'Ata', this.secAta())}`;
     this.ligar(this.corpo());
+    this.atualizarBarra();
+  },
+  // A barra presa ao topo do editor diz de que reunião se trata e se há alterações por guardar.
+  atualizarBarra() {
+    const r = this.atual, nome = document.getElementById('reuBarraNome'), estado = document.getElementById('reuBarraEstado');
+    if (!r) return;
+    if (nome) { nome.textContent = r.titulo || ''; nome.title = r.titulo || ''; }
+    if (!estado) return;
+    const porGuardar = this.sujo();
+    estado.textContent = porGuardar ? '● Alterações por guardar' : (r.id ? '✓ Guardada' : '');
+    estado.classList.toggle('por-guardar', porGuardar);
+  },
+  // Volta a desenhar o editor depois de uma gravação sem tirar a pessoa de onde estava a escrever (posição no ecrã, campo e cursor).
+  redesenharNoMesmoSitio() {
+    const corpo = this.corpo(), pagina = corpo.closest('.pagina'), topo = pagina ? pagina.scrollTop : 0;
+    const el = document.activeElement && corpo.contains(document.activeElement) ? document.activeElement : null;
+    const d = el ? el.dataset : {};
+    const seletor = !el ? '' : d.reuF ? `[data-reu-f="${d.reuF}"]` : d.reuRt !== undefined ? '[data-reu-rt]'
+      : d.reuLista ? `[data-reu-lista="${d.reuLista}"][data-i="${d.i}"][data-k="${d.k}"]` : el.id ? '#' + el.id : '';
+    // Nas notas mantém-se a própria caixa de texto (com o cursor): refazê-la perdia o sítio onde se estava a escrever.
+    const s = window.getSelection();
+    const cursor = seletor === '[data-reu-rt]' && s.rangeCount && el.contains(s.anchorNode)
+      ? (({ startContainer, startOffset, endContainer, endOffset }) => ({ startContainer, startOffset, endContainer, endOffset }))(s.getRangeAt(0)) : null;
+    const inicio = el ? el.selectionStart : null, fim = el ? el.selectionEnd : null, rolar = el ? el.scrollTop : 0;
+    this.renderEditor();
+    let novo = seletor ? corpo.querySelector(seletor) : null;
+    if (novo && !novo.disabled) {
+      if (seletor === '[data-reu-rt]') { novo.replaceWith(el); novo = el; }
+      novo.focus({ preventScroll: true });
+      if (cursor) {
+        const intervalo = document.createRange();
+        intervalo.setStart(cursor.startContainer, cursor.startOffset); intervalo.setEnd(cursor.endContainer, cursor.endOffset);
+        s.removeAllRanges(); s.addRange(intervalo);
+      } else if (typeof inicio === 'number') { try { novo.setSelectionRange(inicio, fim); } catch (e) { /* tipo sem seleção */ } }
+      novo.scrollTop = rolar;
+    }
+    if (pagina) pagina.scrollTop = topo;
   },
   // Volta a desenhar só uma secção (para não perder o foco dos campos das outras).
   // (Os eventos são delegados no contentor principal — ver ligar() —, por isso não há nada a religar.)
@@ -469,17 +507,17 @@ const Reunioes = {
   ligar(raiz) {
     if (this._ligado.has(raiz)) return; // delegação: um só conjunto de ouvintes por contentor
     this._ligado.add(raiz);
-    raiz.addEventListener('mousedown', ev => { if (ev.target.closest('[data-reu-cmd]')) ev.preventDefault(); }); // não tirar a seleção ao texto
-    raiz.addEventListener('paste', ev => this.aoColar(ev));
+    raiz.addEventListener('mousedown', ev => { if (ev.target.closest('[data-reu-cmd], [data-reu-acao="guardar"]')) ev.preventDefault(); }); // não tirar o cursor do texto
+    raiz.addEventListener('paste', ev => { this.aoColar(ev); this.atualizarBarra(); });
     raiz.addEventListener('drop', ev => { if (ev.target.closest && ev.target.closest('[data-reu-rt]') && ev.dataTransfer && ev.dataTransfer.files.length) ev.preventDefault(); });
     raiz.addEventListener('click', ev => {
       const cmd = ev.target.closest('[data-reu-cmd]');
-      if (cmd && raiz.contains(cmd)) { ev.preventDefault(); this.comandoRt(cmd.dataset.reuCmd, cmd.dataset.arg); return; }
+      if (cmd && raiz.contains(cmd)) { ev.preventDefault(); this.comandoRt(cmd.dataset.reuCmd, cmd.dataset.arg); this.atualizarBarra(); return; }
       const el = ev.target.closest('[data-reu-acao]');
-      if (el && raiz.contains(el)) { ev.preventDefault(); this.acao(el.dataset.reuAcao, el); }
+      if (el && raiz.contains(el)) { ev.preventDefault(); this.acao(el.dataset.reuAcao, el); this.atualizarBarra(); }
     });
-    raiz.addEventListener('input', ev => this.aoEditar(ev, false));
-    raiz.addEventListener('change', ev => this.aoEditar(ev, true));
+    raiz.addEventListener('input', ev => { this.aoEditar(ev, false); this.atualizarBarra(); });
+    raiz.addEventListener('change', ev => { this.aoEditar(ev, true); this.atualizarBarra(); });
   },
   aoEditar(ev, mudou) {
     const t = ev.target;
@@ -675,14 +713,15 @@ const Reunioes = {
     const erros = this.L.validar(r);
     if (erros.length) throw new Error(erros[0]);
     const agora = new Date().toISOString(), nome = this.meuNome();
+    const campos = this._payload(r), enviado = JSON.stringify(r);
     let data;
     if (!r.id) {
-      const linha = Object.assign(this._payload(r), { criado_por_user: App.usuarioAtualId || null, criado_por_nome: nome, atualizado_por_nome: nome, versao: 1 }, extra || {});
+      const linha = Object.assign({}, campos, { criado_por_user: App.usuarioAtualId || null, criado_por_nome: nome, atualizado_por_nome: nome, versao: 1 }, extra || {});
       const res = await supabaseClient.from('reunioes').insert(linha).select().single();
       if (res.error) throw res.error;
       data = res.data;
     } else {
-      const linha = Object.assign(this._payload(r), { versao: r.versao + 1, atualizado_em: agora, atualizado_por_nome: nome }, extra || {});
+      const linha = Object.assign({}, campos, { versao: r.versao + 1, atualizado_em: agora, atualizado_por_nome: nome }, extra || {});
       const res = await supabaseClient.from('reunioes').update(linha).eq('id', r.id).eq('versao', r.versao).select();
       if (res.error) throw res.error;
       if (!res.data || res.data.length !== 1) throw new Error('Esta reunião foi alterada por outra pessoa (ou eliminada) desde que a abriste. Copia o que escreveste, volta à lista e abre-a de novo — assim não se perde o trabalho de ninguém.');
@@ -691,8 +730,12 @@ const Reunioes = {
     const gravada = this.L.normalizar(data);
     const k = this.lista.findIndex(x => x.id === gravada.id);
     if (k >= 0) this.lista[k] = gravada; else this.lista.push(gravada);
+    if (this.atual !== r) return gravada; // entretanto passou-se para outra reunião: não se mexe no editor
+    const escreveu = JSON.stringify(r) !== enviado;
     this.atual = this.clonar(gravada);
     this.original = JSON.stringify(this.atual);
+    // O que se escreveu enquanto a gravação ia a caminho não se perde: fica no editor, por guardar.
+    if (escreveu) Object.keys(campos).forEach(k => { this.atual[k] = r[k]; });
     return gravada;
   },
   // Executa uma operação de rede uma de cada vez (evita cliques duplos) e mostra o erro sem perder o que está escrito.
@@ -702,7 +745,7 @@ const Reunioes = {
     document.querySelectorAll('#reunioesCorpo button[data-reu-acao]').forEach(b => { b.disabled = true; });
     try { await fn(); return true; }
     catch (err) { App.toast(err.message || String(err)); return false; }
-    finally { this._aGuardar = false; if (this.atual && this.corpo()) this.renderEditor(); }
+    finally { this._aGuardar = false; if (this.atual && this.corpo()) this.redesenharNoMesmoSitio(); }
   },
   guardarComAviso() {
     return this._executar(async () => { await this.guardar(); App.toast('Reunião guardada.'); });
@@ -852,6 +895,14 @@ const Reunioes = {
     if (ok) App.toast(`Ata v${versao} emitida — guarda o Word onde arquivas as atas.`);
   }
 };
+
+// Ctrl+S (ou ⌘S) grava a reunião aberta, sem sair do sítio onde se está a escrever.
+window.addEventListener('keydown', (ev) => {
+  if (!(ev.ctrlKey || ev.metaKey) || ev.altKey || ev.shiftKey || String(ev.key).toLowerCase() !== 's') return;
+  if (App.abaAtiva !== 'reunioes' || !Reunioes.atual || !Reunioes.podeEditarAtual()) return;
+  ev.preventDefault();
+  if (!App.els.modalBackdrop.classList.contains('aberto')) Reunioes.guardarComAviso();
+});
 
 // Aviso do browser ao fechar/recarregar a página com uma reunião por guardar.
 window.addEventListener('beforeunload', (ev) => {

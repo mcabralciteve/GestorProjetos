@@ -1258,6 +1258,12 @@ input.crm-invalido{border-color:var(--vermelho);outline:1px solid var(--vermelho
 .reu-estado-cancelada{background:rgba(192,57,43,.14);color:var(--vermelho);}
 .reu-topo{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px;}
 .reu-topo-titulo{font-size:15px;}
+/* Barra do editor de uma reunião: fica presa ao topo enquanto se escreve (quem desliza é a ".pagina", com 20px de margem em cima). */
+.reu-barra{position:sticky;top:-20px;z-index:4;max-width:980px;padding:10px 12px;background:var(--branco);border:1px solid var(--cinza-200);border-radius:var(--radius);box-shadow:var(--shadow);}
+.reu-barra-nome{flex:1 1 80px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--cinza-500);}
+.reu-barra-estado{font-size:12px;color:var(--cinza-500);white-space:nowrap;}
+.reu-barra-estado.por-guardar{color:#b45309;font-weight:700;}
+#tab-reunioes .pagina{scroll-padding-top:70px;}
 .reu-card{margin-bottom:12px;max-width:980px;}
 .reu-card .crm-h{margin-top:0;}
 .reu-card label{display:flex;flex-direction:column;gap:3px;margin-bottom:8px;font-size:12px;color:var(--cinza-500);}
