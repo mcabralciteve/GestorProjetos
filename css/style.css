@@ -169,6 +169,12 @@ label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--cinz
 .btn-comentarios{font-size:11px;padding:1px 4px;border-radius:8px;}
 .btn-comentarios.com-novo{opacity:1;background:var(--azul);color:#fff;font-weight:600;}
 .btn-comentarios.com-novo:hover{color:#fff;background:var(--azul-esc);}
+/* Next steps por fazer numa tarefa do Gantt, e a tarefa ligada na janela do next step. */
+.marca-passos{font-size:11px;padding:1px 4px;border-radius:8px;color:#b45309;font-weight:700;}
+.marca-passos.atraso{color:var(--vermelho);}
+.passo-descricao{display:flex;align-items:center;gap:4px;min-width:0;}
+.passo-descricao>input,.passo-descricao>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;}
+.passo-tarefa{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:0 0 8px;font-size:12px;color:var(--cinza-500);}
 /* Botão 💬 da barra: número de comentários da tarefa selecionada, realçado se há por ler */
 .ib-badge{position:absolute;top:-3px;right:-3px;min-width:15px;height:15px;padding:0 3px;box-sizing:border-box;border-radius:8px;background:var(--cinza-500);color:#fff;font-size:10px;font-weight:700;line-height:15px;text-align:center;}
 .ib.com-novo{color:var(--azul);}

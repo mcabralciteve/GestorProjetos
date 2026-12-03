@@ -9609,14 +9609,136 @@ const App = {
     if ((campo === 'dataPrevista' || campo === 'dataReal') && valor && !this.anoDataPlausivel(valor)) return;
     pp[campo] = ['tarefaId', 'pontoSituacaoId', 'responsavelId', 'dataPrevista', 'dataReal'].includes(campo) ? (valor || null) : valor;
     pp.atualizadoEm = new Date().toISOString();
-    // Marcar como Concluído dá por terminada a atividade ligada — sobe logo a 100%, para não
-    // ficar uma tarefa "concluída" no acompanhamento mas parada a meio no Gantt.
-    if (campo === 'estado' && valor === 'concluido' && pp.tarefaId) {
-      const t = this.tarefaPorId(p, pp.tarefaId);
-      if (t) t.progresso = 100;
-    }
+    if (campo === 'estado' && valor === 'concluido') this.concluirTarefaDoProximoPasso(p, pp);
     this.persist();
     this.renderTudo();
+  },
+  // Concluir um next step dá por terminada a atividade ligada (sobe a 100%), para não ficar parada a meio no Gantt. Se essa tarefa
+  // ainda não chegou ao fim no calendário (ex.: um "Acompanhamento do projeto" que dura anos), pergunta-se primeiro.
+  concluirTarefaDoProximoPasso(p, pp) {
+    const t = pp.tarefaId ? this.tarefaPorId(p, pp.tarefaId) : null;
+    if (!t || (t.progresso || 0) >= 100) return;
+    if (t.fim > DateUtil.todayISO() && !confirm(`O next step fica concluído. Dar também por terminada a tarefa "${t.nome}" (100%)?\n\nEla vai até ${this.dataPt(t.fim)} e está a ${t.progresso || 0}%. "Cancelar" deixa a tarefa como está.`)) return;
+    t.progresso = 100;
+  },
+  // ---------- Janela de um next step: tudo o que tem, a tarefa a que está ligado e o salto para ela no Gantt ----------
+  descricaoTarefaDoPasso(p, t) {
+    if (!t) return 'Sem tarefa ligada.';
+    const nomes = (t.recursoIds || []).map(id => (this.state.recursos.find(r => r.id === id) || {}).nome).filter(Boolean);
+    return `${this.rotuloTarefaComPai(p, t)} · ${this.dataPt(t.inicio)} a ${this.dataPt(t.fim)} · ${t.progresso || 0}% concluída${nomes.length ? ' · ' + nomes.join(', ') : ''}`;
+  },
+  abrirModalProximoPasso(id) {
+    const achado = this.projetoDoProximoPasso(id);
+    if (!achado) return;
+    const { p, pp } = achado;
+    const pode = this.podeEditarProximoPasso(p, pp), dis = pode ? '' : ' disabled';
+    const folhas = this.flatten(p).filter(x => !this.temFilhos(p, x.tarefa.id)).map(x => x.tarefa);
+    const ligada = pp.tarefaId ? this.tarefaPorId(p, pp.tarefaId) : null;
+    const tarefas = ligada && !folhas.includes(ligada) ? folhas.concat([ligada]) : folhas;
+    const consultores = this.consultoresDoProjeto(p);
+    const responsavel = this.state.recursos.find(r => r.id === pp.responsavelId);
+    if (responsavel && !consultores.includes(responsavel)) consultores.push(responsavel);
+    const sessoes = [...p.pontosSituacao].sort((a, b) => a.data.localeCompare(b.data));
+    const op = (valor, rotulo, atual) => `<option value="${escapeAttr(valor)}"${valor === (atual || '') ? ' selected' : ''}>${escapeHtml(rotulo)}</option>`;
+    this.abrirModal(`Next step — ${p.nome}`, `
+      <label><span class="rotulo-campo"><span class="obrig">*</span> Descrição</span><textarea id="epDescricao" rows="2"${dis}>${escapeHtml(pp.descricao || '')}</textarea></label>
+      <label>Tarefa do Gantt <select id="epTarefa"${dis}>${op('', '— Sem tarefa —', pp.tarefaId)}${tarefas.map(t => op(t.id, this.rotuloTarefaComPai(p, t), pp.tarefaId)).join('')}</select></label>
+      <div class="passo-tarefa"><span id="epTarefaInfo"></span> <button type="button" class="btn btn-sm" id="epVerGantt">Ver no Gantt</button></div>
+      <div class="row-2">
+        <label>Responsável <select id="epResp"${dis}>${op('', '— Sem responsável —', pp.responsavelId)}${consultores.map(r => op(r.id, r.nome, pp.responsavelId)).join('')}</select></label>
+        <label id="epHorasWrap"><span class="rotulo-campo">Horas previstas <span class="nota" id="epHorasReais"></span></span><input type="number" id="epHoras" min="0.25" step="0.25"${dis}></label>
+      </div>
+      <div class="row-2">
+        <label>Data prevista <input type="date" id="epPrevista" value="${escapeAttr(pp.dataPrevista || '')}"${dis}></label>
+        <label>Data real <input type="date" id="epReal" value="${escapeAttr(pp.dataReal || '')}"${dis}></label>
+      </div>
+      <div class="row-2">
+        <label>Estado <select id="epEstado"${dis}>${this.ESTADOS_PROXIMO_PASSO.map(e => op(e.id, e.nome, pp.estado)).join('')}</select></label>
+        <label>Ponto de situação <select id="epSessao"${dis}>${op('', '—', pp.pontoSituacaoId)}${sessoes.map(ps => op(ps.id, `${this.dataPt(ps.data)}${ps.feedback ? ' — ' + ps.feedback.slice(0, 50) : ''}`, pp.pontoSituacaoId)).join('')}</select></label>
+      </div>
+      <label>Notas <textarea id="epNotas" rows="3"${dis}>${escapeHtml(pp.notas || '')}</textarea></label>
+      <span id="epMsg" class="calc-line" style="border:none;display:block;color:var(--vermelho);"></span>
+      <div class="crm-acoes-form">
+        ${pode ? '<button type="button" class="btn btn-primary" id="epGuardar">Guardar</button>' : ''}
+        <button type="button" class="btn" id="epFechar">${pode ? 'Cancelar' : 'Fechar'}</button>
+      </div>
+      ${pode ? '' : '<p class="hint">Só o Administrador, ou o gestor do projeto que o criou (enquanto não estiver fechado), pode alterar este next step.</p>'}`);
+    const m = this.els.modalCorpo, $ = sel => m.querySelector(sel);
+    let horasIniciais = '';
+    const mostrarTarefa = () => {
+      const t = $('#epTarefa').value ? this.tarefaPorId(p, $('#epTarefa').value) : null;
+      const r = $('#epResp').value;
+      $('#epTarefaInfo').textContent = this.descricaoTarefaDoPasso(p, t);
+      $('#epVerGantt').style.display = t ? '' : 'none';
+      $('#epHorasWrap').style.display = t && r ? '' : 'none';
+      horasIniciais = t && r && (t.recursoIds || []).includes(r) ? String(this.horasAlocadas(t, r)) : '';
+      $('#epHoras').value = horasIniciais;
+      $('#epHorasReais').textContent = t && r ? `(já registadas: ${this.horasJaRegistadasTarefa(p, t, r).toFixed(1)} h)` : '';
+    };
+    $('#epTarefa').addEventListener('change', mostrarTarefa);
+    $('#epResp').addEventListener('change', mostrarTarefa);
+    mostrarTarefa();
+    $('#epFechar').addEventListener('click', () => this.fecharModal());
+    $('#epVerGantt').addEventListener('click', () => {
+      if (this.modalTemAlteracoes() && !confirm('Tens alterações por guardar. Ir para o Gantt mesmo assim?')) return;
+      const de = this.abaAtiva, tarefaId = $('#epTarefa').value;
+      if (de && de !== 'gantt' && this.nomeDaAba(de)) this.empurrarRetorno({ rotulo: this.nomeDaAba(de), aba: de });
+      this.irParaTarefaNoGantt(p.id, tarefaId, null);
+    });
+    if (!pode) return;
+    $('#epGuardar').addEventListener('click', () => {
+      // Os dados podem ter sido atualizados com a janela aberta: procura-se de novo.
+      const agora = this.projetoDoProximoPasso(id);
+      if (!agora || !this.podeEditarProximoPasso(agora.p, agora.pp)) { this.toast('Este next step já não se pode alterar.'); this.fecharModal(); return; }
+      const erro = t => { $('#epMsg').textContent = t; };
+      const descricao = $('#epDescricao').value.trim();
+      if (!descricao) return erro('A descrição é obrigatória.');
+      const prevista = $('#epPrevista').value, real = $('#epReal').value;
+      if ((prevista && !this.anoDataPlausivel(prevista)) || (real && !this.anoDataPlausivel(real))) return erro('Há uma data inválida.');
+      const tarefaId = $('#epTarefa').value || null, responsavelId = $('#epResp').value || null;
+      const horas = $('#epHoras').value;
+      const mudouHoras = !!(tarefaId && responsavelId) && horas !== horasIniciais;
+      if (mudouHoras && !(Number(horas) > 0)) return erro('As horas previstas têm de ser maiores que 0.');
+      const x = agora.pp, estadoAntes = x.estado;
+      Object.assign(x, { descricao, tarefaId, responsavelId, dataPrevista: prevista || null, dataReal: real || null, estado: $('#epEstado').value,
+        pontoSituacaoId: $('#epSessao').value || null, notas: $('#epNotas').value, atualizadoEm: new Date().toISOString() });
+      const t = tarefaId ? this.tarefaPorId(agora.p, tarefaId) : null;
+      if (mudouHoras && t) {
+        if (!t.recursoIds.includes(responsavelId)) t.recursoIds.push(responsavelId);
+        if (!t.alocacoesHoras) t.alocacoesHoras = {};
+        t.alocacoesHoras[responsavelId] = Number(horas);
+      }
+      if (x.estado === 'concluido' && estadoAntes !== 'concluido') this.concluirTarefaDoProximoPasso(agora.p, x);
+      this.persist();
+      this.fecharModal();
+      this.renderTudo();
+      this.toast('Next step guardado.');
+    });
+  },
+  // No Gantt: marca as tarefas com next steps por fazer (num grupo fechado, os das tarefas lá dentro).
+  proximosPassosNaTarefa(p, t) {
+    const ids = new Set([t.id]);
+    if (this.temFilhos(p, t.id) && this.colapsadas.has(t.id)) this.descendentesDe(p, t.id).forEach(d => ids.add(d.id));
+    return (p.proximosPassos || []).filter(pp => ids.has(pp.tarefaId) && this.proximoPassoPendente(pp))
+      .sort((a, b) => String(a.dataPrevista || '9999').localeCompare(String(b.dataPrevista || '9999')));
+  },
+  marcaProximosPassos(p, t) {
+    const passos = this.proximosPassosNaTarefa(p, t);
+    if (!passos.length) return '';
+    const atraso = passos.some(pp => this.proximoPassoAtrasado(pp));
+    const dica = `${passos.length} next step(s) por fazer:\n` + passos.map(pp => `• ${pp.descricao}${pp.dataPrevista ? ' (' + this.dataPt(pp.dataPrevista) + ')' : ''}`).join('\n');
+    return `<button type="button" class="btn-icon marca-passos${atraso ? ' atraso' : ''}" data-acao="passos" title="${escapeAttr(dica)}" aria-label="Next steps desta tarefa" style="flex-shrink:0;">⚑${passos.length}</button>`;
+  },
+  abrirPassosDaTarefa(tarefaId) {
+    const p = this.projetoAtivo(), t = p && this.tarefaPorId(p, tarefaId);
+    if (!t) return;
+    const passos = this.proximosPassosNaTarefa(p, t);
+    if (passos.length === 1) { this.abrirModalProximoPasso(passos[0].id); return; }
+    this.abrirModal(`Next steps — ${t.nome}`, `<div class="crm-lista">${passos.map(pp => `<div class="crm-item crm-item-linha">
+      <span class="crm-item-texto">${this.proximoPassoAtrasado(pp) ? '⚠ ' : ''}<b>${escapeHtml(pp.descricao)}</b></span>
+      <span class="hint">${escapeHtml((this.state.recursos.find(r => r.id === pp.responsavelId) || {}).nome || 'sem responsável')}${pp.dataPrevista ? ' · ' + this.dataPt(pp.dataPrevista) : ''}</span>
+      <button type="button" class="btn btn-sm" data-passo="${escapeAttr(pp.id)}">Abrir</button></div>`).join('')}</div>`);
+    this.els.modalCorpo.querySelectorAll('[data-passo]').forEach(b => b.addEventListener('click', () => this.abrirModalProximoPasso(b.dataset.passo)));
   },
   // Horas previstas do responsável atual de um next step — grava direto em alocacoesHoras da
   // tarefa ligada (mesmo campo que "Associar consultores" usa no Gantt); só faz sentido havendo
@@ -9939,9 +10061,9 @@ const App = {
       tr.innerHTML = `
         <td class="hint">${escapeHtml(this.nomesGestoresProjeto(p))}</td>
         <td>${escapeHtml(p.idInterno || p.nome)}${p.cliente ? ` <span style="color:var(--cinza-500);">(${escapeHtml(p.cliente)})</span>` : ''}</td>
-        <td>${podeEditar ? `<input type="text" value="${escapeAttr(pp.descricao)}" data-campo="descricao" style="min-width:180px">` : escapeHtml(pp.descricao)}</td>
+        <td title="${escapeAttr(pp.descricao)}"><div class="passo-descricao"><button type="button" class="btn-icon" data-acao="abrir-passo" title="${podeEditar ? 'Editar este next step e ver a tarefa ligada' : 'Ver este next step e a tarefa ligada'}" aria-label="Abrir next step">${podeEditar ? '✏️' : '👁'}</button>${podeEditar ? `<input type="text" value="${escapeAttr(pp.descricao)}" data-campo="descricao" style="min-width:180px">` : `<span>${escapeHtml(pp.descricao)}</span>`}</div></td>
         <td>${podeEditar ? `<select data-campo="pontoSituacaoId">${opcoesSessaoLinha}</select>` : escapeHtml(sessao ? DateUtil.formatShort(DateUtil.parseISO(sessao.data)) : '—')}</td>
-        <td>${podeEditar ? `<select data-campo="tarefaId">${opcoesTarefa}</select>` : escapeHtml((tarefasFolha.find(t => t.id === pp.tarefaId) || {}).nome || '—')}
+        <td title="${escapeAttr(pp.tarefaId && this.tarefaPorId(p, pp.tarefaId) ? this.rotuloTarefaComPai(p, this.tarefaPorId(p, pp.tarefaId)) : 'Sem tarefa ligada')}">${podeEditar ? `<select data-campo="tarefaId">${opcoesTarefa}</select>` : escapeHtml((tarefasFolha.find(t => t.id === pp.tarefaId) || {}).nome || '—')}
           ${podePromover ? '<button type="button" class="btn btn-sm" data-acao="promover" style="margin-top:4px;" title="Cria uma tarefa nova no Gantt deste projeto a partir deste next step (nome, responsável e data prevista já vêm preenchidos)">↳ Promover a Tarefa</button>' : ''}</td>
         <td>${podeEditar ? `<select data-campo="responsavelId">${opcoesResponsavel}</select>` : escapeHtml((consultores.find(r => r.id === pp.responsavelId) || {}).nome || '—')}</td>
         <td>${temHoras
@@ -9980,6 +10102,7 @@ const App = {
       if (btnEliminar) btnEliminar.addEventListener('click', () => this.eliminarProximoPasso(pp.id));
       const btnPromover = tr.querySelector('[data-acao="promover"]');
       if (btnPromover) btnPromover.addEventListener('click', () => this.promoverProximoPassoATarefa(pp.id));
+      tr.querySelector('[data-acao="abrir-passo"]').addEventListener('click', () => this.abrirModalProximoPasso(pp.id));
       const btnHoras = tr.querySelector('[data-acao="registar-horas"]');
       if (btnHoras) btnHoras.addEventListener('click', () => this.registarHorasDoProximoPasso(pp.id));
       e.corpoNextStepsGlobal.appendChild(tr);
@@ -10059,6 +10182,7 @@ const App = {
             <span class="toggle-filhos">${filhos ? (this.colapsadas.has(t.id) ? '▶' : '▼') : ''}</span>
             <input type="text" value="${escapeAttr(t.nome)}" data-campo="nome" ${podeEditar ? '' : 'disabled'}
               style="${t.negrito ? 'font-weight:700;' : ''}${t.italico ? 'font-style:italic;' : ''}${t.cor ? 'color:' + escapeAttr(t.cor) + ';' : ''}">
+            ${this.marcaProximosPassos(p, t)}
             ${this.marcaComentarios(p, t)}
           </div>
         </td>`,
@@ -10088,6 +10212,8 @@ const App = {
       });
       const btnComentarios = tr.querySelector('[data-acao="comentarios"]');
       if (btnComentarios) btnComentarios.addEventListener('click', (e) => { e.stopPropagation(); this.abrirComentarios(t.id); });
+      const btnPassos = tr.querySelector('[data-acao="passos"]');
+      if (btnPassos) btnPassos.addEventListener('click', (e) => { e.stopPropagation(); this.abrirPassosDaTarefa(t.id); });
       if (podeEditar) {
         tr.querySelector('[data-acao="recursos"]').addEventListener('click', (e) => { e.stopPropagation(); this.selecionadaId = t.id; this.selecionadasIds = new Set([t.id]); this.abrirModalRecursos(t.id); });
         const predCell = tr.querySelector('[data-acao="pred"]');
@@ -12765,6 +12891,14 @@ const App = {
     // "table-layout:fixed" só entra depois de existir pelo menos uma largura guardada — antes
     // disso a tabela mantém-se com o dimensionamento automático de sempre, por conteúdo (ver CSS).
     if (Object.keys(larguras).length) tabela.classList.add('colunas-ajustadas');
+    // Em "table-layout:fixed" uma coluna sem largura fica só com o que sobrar — que pode ser nada, e desaparecia (ex.: "Tarefa" nos
+    // Next Steps). Dá-se à tabela uma largura mínima que reserva espaço para todas; se não couber, desliza para o lado.
+    const garantirEspaco = () => {
+      if (!tabela.classList.contains('tabela-crud') || !tabela.classList.contains('colunas-ajustadas')) return;
+      const soma = Array.from(tabela.querySelectorAll('thead th')).reduce((total, th) =>
+        total + (/px$/.test(th.style.width) ? parseFloat(th.style.width) : Number(th.dataset.largura) || (th.dataset.col ? 160 : 110)), 0);
+      tabela.style.minWidth = Math.round(soma) + 'px';
+    };
     Array.from(tabela.querySelectorAll('thead th[data-col]')).forEach(th => {
       const col = th.dataset.col;
       if (larguras[col]) th.style.width = larguras[col] + 'px';
@@ -12788,8 +12922,10 @@ const App = {
         const atuais = this.lerPrefsUI()[prefChave] || {};
         atuais[col] = Math.round(th.getBoundingClientRect().width);
         this.gravarPrefUI(prefChave, atuais);
+        garantirEspaco();
       });
     });
+    garantirEspaco();
   },
   // ---------- Ordenação genérica por cabeçalho (clique num <th data-sort>) ----------
   // Um único mecanismo, reutilizado por várias tabelas — cada uma só precisa de: cabeçalhos com
