@@ -1068,9 +1068,9 @@ const App = {
         <input type="date" id="concData" max="${hoje}" value="${escapeAttr(jaConcluido ? p.dataConclusao || '' : '')}"></label>
       <p class="hint">O dia em que o projeto terminou de facto${p.dataFim ? ` (o fim previsto era ${this.dataPt(p.dataFim)})` : ''}.</p>
       ${falta > 0.5 ? `<p class="hint">As horas registadas não cobrem <b>${Math.round(falta).toLocaleString('pt-PT')} €</b> do valor vendido: passam a contar como reconhecidos no mês desta data.</p>` : ''}
-      <span id="concMsg" class="calc-line" style="border:none;display:block;color:var(--vermelho);"></span>
-      <div class="crm-acoes-form">
-        <button type="button" class="btn btn-primary" id="concGuardar">${jaConcluido ? 'Guardar data' : 'Concluir projeto'}</button>
+      <div class="crm-acoes-form barra-guardar">
+        <span id="concMsg" class="calc-line barra-msg" style="color:var(--vermelho);"></span>
+        <button type="button" class="btn btn-primary" id="concGuardar"${jaConcluido ? ' data-guardar' : ''}>${jaConcluido ? 'Guardar data' : 'Concluir projeto'}</button>
         <button type="button" class="btn" id="concCancelar">Cancelar</button>
       </div>`);
     const m = this.els.modalCorpo;
@@ -1502,7 +1502,7 @@ const App = {
       <p id="novoProjRefInfo" class="hint" style="margin:0;"></p>
       ${opts.previsao ? `<label class="zoom-label" style="flex-direction:row;align-items:flex-start;gap:8px;margin-top:8px;"><input type="checkbox" id="novoProjCopiarPrevisao" checked style="margin-top:3px;">
         <span>Copiar a previsão da oportunidade: início ${escapeHtml(opts.previsao.inicioMes)}, ${opts.previsao.duracao} mês(es)${opts.previsao.equipaId ? ', a área' : ''}${opts.previsao.plano.length ? ` e ${opts.previsao.plano.length} fatura(s) do plano` : ''}${opts.previsao.definido ? '' : ' <span class="hint">(parte com valores por defeito do tipo)</span>'}.</span></label>` : ''}
-      <button class="btn btn-primary" id="btnConfirmarNovoProjeto" style="margin-top:10px;">Criar Projeto</button>`;
+      <div class="barra-guardar sem-estado"><button class="btn btn-primary" id="btnConfirmarNovoProjeto" data-guardar>Criar Projeto</button></div>`;
     this.abrirModal('Novo Projeto', html);
     const inpNome = this.els.modalCorpo.querySelector('#novoProjNome');
     const selGestor = this.els.modalCorpo.querySelector('#novoProjGestor');
@@ -2692,9 +2692,9 @@ const App = {
         <span>Acesso ao módulo Comercial (CRM) <span class="hint">${semSqlCrm ? '— corre primeiro supabase/crm_acesso_pessoas.sql no Supabase' : '— e pode ser responsável por oportunidades, contas e tarefas'}</span></span>
       </label>` : ''}
       ${novo ? '<p class="hint" style="margin:0;">O acesso ao CRM e à plataforma definem-se depois de a pessoa existir (o acesso à plataforma, só quando criar conta).</p>' : ''}
-      <p id="pessoaMsg" class="hint" style="margin:6px 0 0;min-height:16px;"></p>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;">
-        <button class="btn btn-primary" id="btnPessoaGuardar">${novo ? 'Criar pessoa' : 'Guardar'}</button>
+      <div class="barra-guardar">
+        <span id="pessoaMsg" class="hint barra-msg"></span>
+        <button class="btn btn-primary" id="btnPessoaGuardar" data-guardar>${novo ? 'Criar pessoa' : 'Guardar'}</button>
         <button class="btn" id="btnPessoaCancelar">Cancelar</button>
       </div>`;
     this.abrirModal(novo ? 'Nova pessoa' : `Editar — ${r.nome}`, html);
@@ -2792,7 +2792,7 @@ const App = {
         ${pessoas.map(u => `<label class="multi-op" style="flex-direction:row;justify-content:flex-start;"><input type="checkbox" data-gestor="${escapeAttr(u.recursoId)}" ${atuais.includes(u.recursoId) ? 'checked' : ''}> ${escapeHtml(u.nome || u.email)}${inativo(u) ? ' (inativa)' : ''}</label>`).join('')}
       </div>
       <p class="hint" style="margin:8px 0 0;">Todos os gestores marcados têm os mesmos poderes sobre o projeto. Desmarca todos para ficar sem gestor.</p>
-      <button class="btn btn-primary" id="btnGuardarGestores" style="margin-top:10px;">Guardar</button>`;
+      <div class="barra-guardar"><button class="btn btn-primary" id="btnGuardarGestores" data-guardar>Guardar</button></div>`;
     this.abrirModal('Gestores do projeto', html);
     this.els.modalCorpo.querySelector('#btnGuardarGestores').addEventListener('click', () => {
       const marcados = new Set([...this.els.modalCorpo.querySelectorAll('input[data-gestor]:checked')].map(cb => cb.dataset.gestor));
@@ -3144,9 +3144,9 @@ const App = {
       ${substHtml}
       ${cargosHtml}
       <div id="saidaHistorico"></div>
-      <p id="saidaMsg" class="hint" style="margin:10px 0 0;min-height:16px;"></p>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
-        <button class="btn btn-primary" id="btnSaidaGuardar">Guardar data de saída</button>
+      <div class="barra-guardar">
+        <span id="saidaMsg" class="hint barra-msg"></span>
+        <button class="btn btn-primary" id="btnSaidaGuardar" data-guardar>Guardar data de saída</button>
         <button class="btn" id="btnSaidaInativar">Inativar já</button>
         ${estado !== 'ativo' ? '<button class="btn" id="btnSaidaReativar">Reativar</button>' : ''}
       </div>`;
@@ -8540,9 +8540,9 @@ const App = {
       <label><span>Notas <span style="font-weight:400;color:var(--cinza-500);">(opcional)</span></span>
         <textarea id="blocoNotas" rows="2">${escapeHtml(registoExistente ? registoExistente.notas : '')}</textarea>
       </label>
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;">
+      <div class="barra-guardar" style="justify-content:space-between;">
         ${registoExistente ? '<button type="button" class="btn btn-sm" id="blocoEliminar" style="color:var(--vermelho)">🗑 Eliminar</button>' : '<span></span>'}
-        <button type="button" class="btn btn-primary" id="blocoGuardar">Guardar</button>
+        <button type="button" class="btn btn-primary" id="blocoGuardar" data-guardar>Guardar</button>
       </div>`;
     this.abrirModal(mudarPessoa ? 'Editar registo de horas' : registoExistente ? 'Editar bloco de trabalho' : 'Novo bloco de trabalho', html);
 
@@ -8737,9 +8737,9 @@ const App = {
       <label><span>Notas <span style="font-weight:400;color:var(--cinza-500);">(opcional)</span></span>
         <textarea id="ausNotas" rows="2">${escapeHtml(ausencia.notas)}</textarea>
       </label>
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;">
+      <div class="barra-guardar" style="justify-content:space-between;">
         <button type="button" class="btn btn-sm" id="ausEliminar" style="color:var(--vermelho)">🗑 Eliminar</button>
-        <button type="button" class="btn btn-primary" id="ausGuardar">Guardar</button>
+        <button type="button" class="btn btn-primary" id="ausGuardar" data-guardar>Guardar</button>
       </div>`;
     this.abrirModal('Editar ausência', html);
 
@@ -8912,7 +8912,7 @@ const App = {
       <p class="hint" style="margin:0 0 8px;">Orçamento base: v${base.versao}, ${E.euro(base.total)}. Escolhe, para esta fatura, quanto se fatura de cada rubrica (% da rubrica ou valor fixo).${bloqueada ? ' <b>Fatura já emitida — só leitura.</b>' : ''}</p>
       <div class="table-scroll"><table class="tabela-crud"><thead><tr><th>Rubrica</th><th>Orçamento</th><th>Já previsto</th><th>Restante</th><th>Esta fatura</th><th>Valor</th></tr></thead><tbody>${linhasHtml}</tbody></table></div>
       <p id="rubTotal" style="margin:8px 0;font-weight:700;"></p><ul id="rubAvisos" class="orc-avisos"></ul>
-      ${bloqueada ? '' : '<button type="button" class="btn btn-primary" id="rubGuardar">Guardar</button>'}`, { largo: true });
+      ${bloqueada ? '' : '<div class="barra-guardar"><button type="button" class="btn btn-primary" id="rubGuardar" data-guardar>Guardar</button></div>'}`, { largo: true });
     const m = this.els.modalCorpo;
     const linhasDe = () => estado.filter(l => (l.tipo === 'percentagem' ? l.percentagem : l.valor) > 0).map(l => ({ k: l.k, tipo: l.tipo, percentagem: l.tipo === 'percentagem' ? l.percentagem : 0, valor: l.tipo === 'valor' ? l.valor : 0 }));
     const atualizar = () => {
@@ -9530,7 +9530,7 @@ const App = {
       </div>
       <label id="npHorasWrap" style="margin-top:10px;display:none;"><span class="rotulo-campo"><span class="obrig">*</span> Horas previstas para o responsável</span> <input type="number" id="npHoras" min="0.25" step="0.25" placeholder="ex.: 4"></label>
       <p class="hint" style="margin-top:12px;">Fica associado ao Ponto de Situação de ${DateUtil.formatShort(DateUtil.parseISO(ps.data))}${ps.feedback ? ' — ' + escapeHtml(ps.feedback.slice(0, 60)) : ''}.</p>
-      <button type="button" class="btn btn-primary" id="btnCriarNovoPasso" style="margin-top:10px;">Criar Next Step</button>`;
+      <div class="barra-guardar sem-estado"><button type="button" class="btn btn-primary" id="btnCriarNovoPasso" data-guardar>Criar Next Step</button></div>`;
     this.abrirModal(`Novo Next Step — ${p.nome}`, html);
     const wrapExistente = document.getElementById('npTarefaExistenteWrap');
     const wrapNova = document.getElementById('npTarefaNovaWrap');
@@ -9657,9 +9657,9 @@ const App = {
         <label>Ponto de situação <select id="epSessao"${dis}>${op('', '—', pp.pontoSituacaoId)}${sessoes.map(ps => op(ps.id, `${this.dataPt(ps.data)}${ps.feedback ? ' — ' + ps.feedback.slice(0, 50) : ''}`, pp.pontoSituacaoId)).join('')}</select></label>
       </div>
       <label>Notas <textarea id="epNotas" rows="3"${dis}>${escapeHtml(pp.notas || '')}</textarea></label>
-      <span id="epMsg" class="calc-line" style="border:none;display:block;color:var(--vermelho);"></span>
-      <div class="crm-acoes-form">
-        ${pode ? '<button type="button" class="btn btn-primary" id="epGuardar">Guardar</button>' : ''}
+      <div class="crm-acoes-form barra-guardar">
+        <span id="epMsg" class="calc-line barra-msg" style="color:var(--vermelho);"></span>
+        ${pode ? '<button type="button" class="btn btn-primary" id="epGuardar" data-guardar>Guardar</button>' : ''}
         <button type="button" class="btn" id="epFechar">${pode ? 'Cancelar' : 'Fechar'}</button>
       </div>
       ${pode ? '' : '<p class="hint">Só o Administrador, ou o gestor do projeto que o criou (enquanto não estiver fechado), pode alterar este next step.</p>'}`);
@@ -11439,6 +11439,57 @@ const App = {
     if (r.reabrir && typeof Crm !== 'undefined') Crm.restaurar(r);
     if (typeof r.acao === 'function') r.acao();
   },
+  // ---------- Formulários que se gravam: a mesma regra em toda a app ----------
+  // As ações ficam numa ".barra-guardar" (sempre à vista, ver CSS) e o botão de gravar leva data-guardar. Daqui vem o resto: o aviso
+  // "alterações por guardar" na barra do formulário onde se escreveu, e o Ctrl+S a carregar nesse "Guardar".
+  ligarBarrasDeGravacao() {
+    ['input', 'change'].forEach(tipo => document.addEventListener(tipo, (ev) => {
+      if (!ev.isTrusted) return;
+      for (let n = ev.target.parentElement; n && n !== document.body; n = n.parentElement) {
+        const barra = n.querySelector(':scope > .barra-guardar');
+        if (barra) { barra.classList.add('form-alterado'); return; }
+      }
+    }, true));
+    window.addEventListener('keydown', (ev) => {
+      if (!(ev.ctrlKey || ev.metaKey) || ev.altKey || ev.shiftKey || String(ev.key).toLowerCase() !== 's') return;
+      const porCima = document.querySelector('.modal-por-cima');
+      const janela = porCima || (this.els.modalBackdrop.classList.contains('aberto') ? this.els.modalCorpo : null);
+      const camada = janela || document.querySelector('.tab-panel.active');
+      if (!camada) return;
+      const botoes = Array.from(camada.querySelectorAll('[data-guardar]')).filter(b => b.offsetParent);
+      // O do formulário onde está o cursor; se o cursor não está em nenhum, o primeiro.
+      const campo = document.activeElement;
+      let alvo = null;
+      for (let n = campo; n && camada.contains(n) && !alvo; n = n.parentElement) alvo = botoes.find(b => n.contains(b));
+      alvo = alvo || botoes[0];
+      if (alvo || janela) ev.preventDefault(); // nunca o "guardar página" do browser por cima de um formulário
+      if (!alvo || alvo.disabled || ev.repeat) return;
+      // Como num clique: o campo onde se estava a escrever dá primeiro o valor por terminado.
+      const aEscrever = campo && camada.contains(campo) && /^(INPUT|TEXTAREA|SELECT)$/.test(campo.tagName);
+      if (aEscrever) { campo.blur(); campo.focus({ preventScroll: true }); }
+      alvo.click();
+    });
+  },
+  // Para um formulário que fica aberto depois de gravar: deixa de contar como "por guardar".
+  formGuardado(contentor) {
+    contentor.querySelectorAll('.barra-guardar.form-alterado').forEach(b => b.classList.remove('form-alterado'));
+    if (contentor === this.els.modalCorpo) this._modalSujo = false;
+  },
+  // Antes de redesenhar um formulário que fica aberto depois de gravar: devolve a função que repõe a posição e o cursor.
+  guardarSitio(contentor) {
+    const rolar = contentor.scrollTop;
+    const el = contentor.contains(document.activeElement) ? document.activeElement : null;
+    const seletor = !el ? '' : el.id ? '#' + CSS.escape(el.id) : el.dataset.orc ? `[data-orc="${el.dataset.orc}"]` : '';
+    const inicio = el ? el.selectionStart : null, fim = el ? el.selectionEnd : null;
+    return () => {
+      const novo = seletor ? contentor.querySelector(seletor) : null;
+      if (novo && !novo.disabled) {
+        novo.focus({ preventScroll: true });
+        if (typeof inicio === 'number') { try { novo.setSelectionRange(inicio, fim); } catch (e) { /* tipo sem seleção */ } }
+      }
+      contentor.scrollTop = rolar;
+    };
+  },
   modalTemAlteracoes() {
     return this._modalAlteracoes ? !!this._modalAlteracoes() : !!this._modalSujo;
   },
@@ -11504,8 +11555,10 @@ const App = {
       <label>Confirmar nova password
         <input type="password" id="contaPassword2" minlength="6" placeholder="••••••" autocomplete="new-password">
       </label>
-      <button class="btn btn-primary" id="btnGuardarConta" style="margin-top:10px;">Guardar</button>
-      <span id="contaMsg" class="calc-line" style="border:none;display:block;margin-top:6px;"></span>`;
+      <div class="barra-guardar">
+        <span id="contaMsg" class="calc-line barra-msg"></span>
+        <button class="btn btn-primary" id="btnGuardarConta" data-guardar>Guardar</button>
+      </div>`;
     this.abrirModal('A minha conta', html);
     const m = this.els.modalCorpo;
     const msg = m.querySelector('#contaMsg');
@@ -11592,6 +11645,7 @@ const App = {
       Object.assign(this.state.configuracoes, { emailViaturas1: email1, emailViaturas2: email2, emailRH, lembreteHorasAtivo, lembreteHorasHora, lembreteAgendaAtivo, lembreteAgendaHora, lembretesPilotoAtivo });
       e.defMsg.style.color = 'var(--verde)';
       e.defMsg.textContent = 'Definições guardadas.';
+      this.formGuardado(e.btnGuardarDefinicoes.closest('.card'));
     } catch (err) {
       e.defMsg.style.color = 'var(--vermelho)';
       e.defMsg.textContent = 'Erro: ' + err.message;
@@ -11614,6 +11668,7 @@ const App = {
       Object.assign(this.state.configuracoes, { ocupacaoLimiteBaixo: baixo, ocupacaoLimiteAlto: alto, ocupacaoLimiteCritico: critico });
       e.ocupMsg.style.color = 'var(--verde)';
       e.ocupMsg.textContent = 'Limiares guardados.';
+      this.formGuardado(e.btnGuardarOcupacao.closest('.card'));
       this.renderCapacidade();
       this.renderCalendarioAlocacoes();
     } catch (err) {
@@ -12695,6 +12750,7 @@ const App = {
     this.ligarArrastarModal();
     // isTrusted: só conta o que a pessoa escreve/escolhe, não o que o código preenche.
     ['input', 'change'].forEach(tipo => e.modalCorpo.addEventListener(tipo, (ev) => { if (ev.isTrusted) this._modalSujo = true; }));
+    this.ligarBarrasDeGravacao();
     e.modalBackdrop.addEventListener('click', (ev) => {
       if (ev.target !== e.modalBackdrop) return;
       if (this.modalTemAlteracoes() && !confirm('Tens alterações por guardar nesta janela. Fechar mesmo e perder o que escreveste?')) return;

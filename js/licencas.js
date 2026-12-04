@@ -416,14 +416,14 @@ const Licencas = {
       ${l.estado === 'em_aquisicao' ? '<p class="hint" style="margin:2px 0 6px">Em processo de aquisição: já foi aprovada e está a ser comprada. Quando for adquirida, marca-a como «Adquirida» (passa a Ativa e começa a contar para os custos).</p>' : ''}
       ${l.estado === 'recusada' ? `<label>Motivo da recusa <input type="text" data-lic-f="motivo_decisao" value="${v(l.motivo_decisao)}"></label>` : ''}
       <label>Notas <textarea rows="3" data-lic-f="notas">${escapeHtml(l.notas)}</textarea></label>
-      <div class="lic-form-acoes">
-        <button type="button" class="btn btn-primary" data-lic-m="guardar">Guardar</button>
+      <div class="lic-form-acoes barra-guardar${this.sujo() ? ' form-alterado' : ''}">
+        <span class="hint barra-msg" id="licMsg"></span>
+        <button type="button" class="btn btn-primary" data-lic-m="guardar" data-guardar>Guardar</button>
         <button type="button" class="btn" data-lic-m="cancelar">Cancelar</button>
         ${this.podeDecidir(l) && l.id ? '<button type="button" class="btn" data-lic-m="aprovar">✔ Aprovar</button><button type="button" class="btn" data-lic-m="recusar">✖ Recusar</button>' : ''}
         ${this.podeAdquirir(l) && l.id ? '<button type="button" class="btn" data-lic-m="adquirir">✔ Adquirida</button>' : ''}
         ${nova ? '' : `<span class="crm-barra-fim"><button type="button" class="btn btn-danger" data-lic-m="eliminar">Eliminar</button></span>`}
       </div>
-      <p class="hint" id="licMsg" style="margin:6px 0 0"></p>
       ${nova ? '' : `<p class="hint" style="margin:6px 0 0">Registada por ${escapeHtml(l.criado_por_nome || '—')}${l.atualizado_por_nome ? ` · última alteração: ${escapeHtml(l.atualizado_por_nome)}` : ''}${l.decisao_em && ['em_aquisicao', 'ativa', 'recusada'].includes(l.estado) ? ` · ${l.estado === 'recusada' ? 'recusada' : 'aprovada'} por ${escapeHtml(l.decisao_por_nome || '—')} em ${S.formatarData(String(l.decisao_em).slice(0, 10))}` : ''}.</p>`}
     </div>`;
     const raiz = m.querySelector('[data-lic-form]');

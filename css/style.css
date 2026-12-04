@@ -163,6 +163,14 @@ label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--cinz
 .btn-danger:hover{background:#fdecec;border-color:var(--vermelho);}
 .btn-sm{padding:4px 10px;font-size:12px;border-radius:8px;}
 .btn-icon{background:none;border:none;cursor:pointer;font-size:14px;color:var(--cinza-500);}
+/* Barra de gravação de um formulário: as ações ficam sempre à vista no fundo (do ecrã ou da janela) enquanto se preenche. Regra da app:
+   todo o formulário que se grava põe as ações numa ".barra-guardar" e o botão de gravar leva data-guardar (Ctrl+S) — ver App.ligarBarrasDeGravacao. */
+.barra-guardar{position:sticky;bottom:-14px;z-index:4;display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px;padding:10px 0;background:var(--branco);border-top:1px solid var(--cinza-200);}
+.pagina .barra-guardar{bottom:-20px;}
+.barra-guardar>.btn{margin-top:0;}
+.barra-guardar>.barra-msg{flex-basis:100%;order:-1;margin:0;padding:0;border:none;}
+.barra-guardar>.barra-msg:empty{display:none;}
+.barra-guardar.form-alterado:not(.sem-estado)::after{content:"● Alterações por guardar";margin-left:auto;font-size:12px;font-weight:700;color:#b45309;white-space:nowrap;}
 .btn-icon:hover{color:var(--cinza-900);}
 
 /* Comentários das tarefas */
@@ -1320,6 +1328,8 @@ input.crm-invalido{border-color:var(--vermelho);outline:1px solid var(--vermelho
 .lic-calculo b{color:var(--cinza-900);font-family:var(--display);}
 .lic-form-acoes{display:flex;gap:8px;align-items:center;margin-top:10px;}
 .lic-form-acoes .crm-barra-fim{margin-left:auto;}
+.crm-inline-form .barra-guardar{background:var(--cinza-100);margin-top:0;}
+.crm-acoes-form.barra-guardar,.lic-form-acoes.barra-guardar{margin-top:10px;flex-wrap:wrap;}
 .lic-estado-em_aquisicao{background:rgba(230,126,34,.18);color:#a85a0a;}
 .lic-estado-recusada{background:rgba(192,57,43,.14);color:var(--vermelho);}
 .lic-pendente{background:rgba(230,126,34,.07);}

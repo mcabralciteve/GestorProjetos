@@ -11,6 +11,7 @@ const Orc = {
   atual: null,          // orçamento aberto no editor (objeto completo, com áreas e linhas)
   areaAtiva: null,
   sujo: false,
+  _alteracoes: 0,   // quantas vezes se mexeu (para saber se se escreveu enquanto uma gravação ia a caminho)
   proposta: null,
 
   // ============================ Dados ============================
@@ -215,8 +216,7 @@ const Orc = {
         <label>Validade da proposta (dias) <input type="number" min="1" data-orc="cab|validade_dias" value="${escapeAttr(o.validade_dias)}"${editavel ? '' : ' disabled'}></label>
       </div>
       <p style="margin:6px 0;"><span class="crm-estado orc-estado-${o.estado}">${E.ESTADOS[o.estado]}</span>
-        ${editavel ? '' : '<span class="hint">Registo fechado — para alterar, cria uma nova versão.</span>'}
-        ${this.sujo ? '<span class="crm-atrasada">● alterações por guardar</span>' : ''}</p>
+        ${editavel ? '' : '<span class="hint">Registo fechado — para alterar, cria uma nova versão.</span>'}</p>
       <div class="orc-abas">${o.areas.map(a => `<button type="button" class="chip-projeto${a.id === this.areaAtiva ? ' ativo' : ''}" data-orc-acao="aba|${a.id}">${escapeHtml(a.nome || 'Área')}</button>`).join('')}
         ${editavel ? `<select data-orc="nova-area"><option value="">+ Acrescentar área…</option>${livres.map(e => `<option value="${escapeAttr(e.id)}">${escapeHtml(e.nome)}</option>`).join('')}</select>` : ''}</div>
       <div class="orc-corpo">
@@ -230,8 +230,8 @@ const Orc = {
         </div>
         <div class="orc-lateral" id="orcLateral">${this.htmlResumo(o)}<div id="orcAvisos">${this.htmlAvisos(o)}</div></div>
       </div>
-      <div class="crm-acoes-form orc-botoes">
-        ${editavel ? '<button type="button" class="btn btn-primary" data-orc-acao="guardar">Guardar</button>' : ''}
+      <div class="crm-acoes-form orc-botoes barra-guardar${this.sujo ? ' form-alterado' : ''}">
+        ${editavel ? '<button type="button" class="btn btn-primary" data-orc-acao="guardar" data-guardar>Guardar</button>' : ''}
         ${o.estado === 'rascunho' ? '<button type="button" class="btn btn-primary" data-orc-acao="enviar" title="Envia a proposta por email ao contacto da oportunidade e copia os ficheiros para a pasta da proposta no SharePoint">✉ Enviar ao cliente</button>' : ''}
         ${o.estado === 'enviado' ? '<button type="button" class="btn" data-orc-acao="enviar" title="Volta a enviar o email com a proposta">✉ Reenviar ao cliente</button>' : ''}
         ${btnEstado('enviado', o.estado === 'rascunho' ? 'Marcar como enviado (sem email)' : 'Reabrir como enviado')}
@@ -256,10 +256,10 @@ const Orc = {
     const lat = document.getElementById('orcLateral'); if (lat) { lat.innerHTML = this.htmlResumo(o) + `<div id="orcAvisos">${this.htmlAvisos(o)}</div>`; }
   },
   marcarSujo() {
-    if (this.sujo) return;
+    this._alteracoes++;
     this.sujo = true;
-    const p = document.querySelector('#orcEditor p:nth-of-type(2)');
-    if (p && !p.querySelector('.crm-atrasada')) p.insertAdjacentHTML('beforeend', ' <span class="crm-atrasada">● alterações por guardar</span>');
+    const barra = document.querySelector('#orcEditor .orc-botoes');
+    if (barra) barra.classList.add('form-alterado');
   },
 
   // ============================ Eventos ============================
@@ -320,12 +320,17 @@ const Orc = {
 
   // ============================ Ações ============================
   async guardar(silencioso) {
-    const o = this.atual;
+    const o = this.atual, antes = this._alteracoes;
     try {
       await this.gravarConteudo(o);
-      o._novo = false; this.sujo = false;
+      o._novo = false; this.sujo = this._alteracoes !== antes; // o que se escreveu entretanto continua por guardar
       Crm.sincronizarValorProposta(o.proposta_id);
-      if (!silencioso) { App.toast('Orçamento guardado.'); this.render(); }
+      if (!silencioso) {
+        App.toast('Orçamento guardado.');
+        const repor = App.guardarSitio(App.els.modalCorpo);
+        this.render();
+        repor();
+      }
       return true;
     } catch (err) { App.toast(this.msgErro(err)); return false; }
   },

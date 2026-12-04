@@ -447,7 +447,7 @@ const Reunioes = {
         <b class="reu-topo-titulo">${r.id ? 'Reunião' : 'Nova reunião'}</b>
         <span class="reu-barra-nome" id="reuBarraNome"></span>
         ${ed ? '' : '<span class="hint">Só podes ler esta reunião (não és quem a criou nem gere o projeto).</span>'}
-        <span class="crm-barra-fim">${ed ? '<span class="reu-barra-estado" id="reuBarraEstado" role="status"></span><button type="button" class="btn btn-primary" data-reu-acao="guardar" title="Guardar (Ctrl+S)">Guardar</button>' : ''}
+        <span class="crm-barra-fim">${ed ? '<span class="reu-barra-estado" id="reuBarraEstado" role="status"></span><button type="button" class="btn btn-primary" data-reu-acao="guardar" data-guardar title="Guardar (Ctrl+S)">Guardar</button>' : ''}
           ${ed && r.id ? '<button type="button" class="btn btn-danger" data-reu-acao="eliminar">Eliminar</button>' : ''}</span>
       </div>
       <p class="hint" style="margin:0 0 10px">${meta}</p>
@@ -895,14 +895,6 @@ const Reunioes = {
     if (ok) App.toast(`Ata v${versao} emitida — guarda o Word onde arquivas as atas.`);
   }
 };
-
-// Ctrl+S (ou ⌘S) grava a reunião aberta, sem sair do sítio onde se está a escrever.
-window.addEventListener('keydown', (ev) => {
-  if (!(ev.ctrlKey || ev.metaKey) || ev.altKey || ev.shiftKey || String(ev.key).toLowerCase() !== 's') return;
-  if (App.abaAtiva !== 'reunioes' || !Reunioes.atual || !Reunioes.podeEditarAtual()) return;
-  ev.preventDefault();
-  if (!App.els.modalBackdrop.classList.contains('aberto')) Reunioes.guardarComAviso();
-});
 
 // Aviso do browser ao fechar/recarregar a página com uma reunião por guardar.
 window.addEventListener('beforeunload', (ev) => {

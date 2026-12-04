@@ -1003,7 +1003,7 @@ const Crm = {
     if (!o.etapa_id) { const e1 = CrmLogica.etapasDoTipo(this.d.etapas, o.tipo_id)[0]; o.etapa_id = e1 ? e1.id : ''; }
     const projNome = op ? this.nomeProjetoDaOp(op) : null;
     const catAtual = op ? CrmLogica.categoriaDe(op, this.idx.etapa) : 'aberta';
-    const html = `
+    const html = `<div>
       <div class="row-2">
         <label><span class="rotulo-campo"><span class="obrig">*</span> Título</span><input type="text" id="opTitulo" value="${escapeAttr(o.titulo)}" placeholder="Ex.: Projeto de eficiência energética"></label>
         <div class="crm-campo-novo">
@@ -1043,12 +1043,12 @@ const Crm = {
       <label>Descrição <textarea id="opDescricao" rows="3">${escapeHtml(o.descricao || '')}</textarea></label>
       ${this.htmlPrevisaoOp(o)}
       ${projNome ? `<p class="hint" style="margin:6px 0;">🔗 Projeto associado: <b>${escapeHtml(projNome)}</b></p>` : ''}
-      <span id="opMsg" class="calc-line" style="border:none;display:block;margin-top:4px;color:var(--vermelho);"></span>
-      <div class="crm-acoes-form">
-        <button class="btn btn-primary" id="opGuardar">${op ? 'Guardar' : 'Criar oportunidade'}</button>
+      <div class="crm-acoes-form barra-guardar">
+        <span id="opMsg" class="calc-line barra-msg" style="color:var(--vermelho);"></span>
+        <button class="btn btn-primary" id="opGuardar" data-guardar>${op ? 'Guardar' : 'Criar oportunidade'}</button>
         ${op && catAtual === 'ganha' && !op.projeto_id && this.souAdmin() ? '<button class="btn" id="opCriarProjeto">Criar projeto</button>' : ''}
         ${op ? '<button class="btn btn-danger" id="opEliminar">Eliminar</button>' : ''}
-      </div>
+      </div></div>
       ${op ? '<div id="opSecoes"></div>' : '<p class="hint">Depois de criada, podes juntar propostas, interações e follow-ups.</p>'}`;
     this.abrir(op ? `Oportunidade — ${o.titulo}` : 'Nova oportunidade', html, true, op ? { chave: 'op:' + id, rotulo: `Oportunidade — ${o.titulo}`, reabrir: () => this.abrirOportunidade(id) } : null);
     const m = this.corpo();
@@ -1176,12 +1176,22 @@ const Crm = {
       msg.textContent = 'Nada foi gravado.';
       return;
     }
+    // Para não se perder o que se escreva enquanto a gravação vai a caminho (a ficha volta a ser desenhada a seguir).
+    const campos = () => Array.from(m.querySelectorAll('input[id^="op"],textarea[id^="op"],select[id^="op"]')).map(c => [c.id, c.value]);
+    const enviados = new Map(campos());
     try {
       const gravada = await this.gravar('oportunidades', novo);
       if (planoNovo && JSON.stringify(planoNovo) !== JSON.stringify(m._planoOp.inicial)) await this.gravarPlanoFaturasOp(gravada, planoNovo);
       const acertadas = await this.acertarReferenciasPropostas(gravada);
       this.renderAtual();
-      if (op) { App.toast('Oportunidade guardada.' + (acertadas ? ` Referência atualizada em ${acertadas} proposta(s).` : '')); this.abrirOportunidade(gravada.id); }
+      if (op) {
+        const entretanto = campos().filter(([id, valor]) => enviados.has(id) && enviados.get(id) !== valor);
+        const repor = App.guardarSitio(this.corpo());
+        App.toast('Oportunidade guardada.' + (acertadas ? ` Referência atualizada em ${acertadas} proposta(s).` : ''));
+        this.abrirOportunidade(gravada.id);
+        entretanto.forEach(([id, valor]) => { const c = this.corpo().querySelector('#' + id); if (c) { c.value = valor; App._modalSujo = true; this.corpo().querySelector('.barra-guardar').classList.add('form-alterado'); } });
+        repor();
+      }
       else { this.abrirOportunidade(gravada.id); App.toast('Oportunidade criada.'); }
     } catch (err) { this.avisoErro(err); }
   },
@@ -1208,9 +1218,9 @@ const Crm = {
     return o;
   },
   botoesForm(existe, extra) {
-    return `<span data-msg class="calc-line" style="border:none;display:block;margin-top:6px;color:var(--vermelho);"></span>
-      <div class="crm-acoes-form">
-        <button type="button" class="btn btn-primary" data-acao-form="guardar">Guardar</button>
+    return `<div class="crm-acoes-form barra-guardar">
+        <span data-msg class="calc-line barra-msg" style="color:var(--vermelho);"></span>
+        <button type="button" class="btn btn-primary" data-acao-form="guardar" data-guardar>Guardar</button>
         <button type="button" class="btn" data-acao-form="cancelar">Cancelar</button>
         ${extra || ''}
         ${existe ? '<button type="button" class="btn btn-danger" data-acao-form="eliminar">Eliminar</button>' : ''}
@@ -1726,8 +1736,7 @@ const Crm = {
         <label>Morada <input type="text" id="ctMorada" value="${escapeAttr(c.morada || '')}"></label>
         <label>Website <input type="text" id="ctWebsite" value="${escapeAttr(c.website || '')}" placeholder="https://…"></label>
       </div>
-      <label>Notas <textarea id="ctNotas" rows="2">${escapeHtml(c.notas || '')}</textarea></label>
-      <span id="ctMsg" class="calc-line" style="border:none;display:block;margin-top:4px;color:var(--vermelho);"></span>`;
+      <label>Notas <textarea id="ctNotas" rows="2">${escapeHtml(c.notas || '')}</textarea></label>`;
   },
   // Valida e grava o formulário da conta ("c" = a conta que se está a editar, ou novaConta()). Devolve a conta gravada;
   // null se faltar algum dado, se a pessoa desistir (conta repetida) ou se a gravação falhar.
@@ -1752,11 +1761,12 @@ const Crm = {
   abrirConta(id) {
     const c = id ? this.idx.conta.get(id) : this.novaConta();
     if (id && !c) return;
-    const html = `${this.htmlFormConta(c)}
-      <div class="crm-acoes-form">
-        <button class="btn btn-primary" id="ctGuardar">${id ? 'Guardar' : 'Criar conta'}</button>
+    const html = `<div>${this.htmlFormConta(c)}
+      <div class="crm-acoes-form barra-guardar">
+        <span id="ctMsg" class="calc-line barra-msg" style="color:var(--vermelho);"></span>
+        <button class="btn btn-primary" id="ctGuardar" data-guardar>${id ? 'Guardar' : 'Criar conta'}</button>
         ${id ? '<button class="btn btn-danger" id="ctEliminar">Eliminar</button>' : ''}
-      </div>
+      </div></div>
       ${id ? '<div id="ctSecoes"></div>' : '<p class="hint">Depois de criada, podes juntar contactos, oportunidades, interações e follow-ups.</p>'}`;
     this.abrir(id ? `Conta — ${c.nome}` : 'Nova conta', html, true, id ? { chave: 'conta:' + id, rotulo: `Conta — ${c.nome}`, reabrir: () => this.abrirConta(id) } : null);
     const m = this.corpo();
@@ -1767,7 +1777,7 @@ const Crm = {
         if (id) App.atualizarClienteDosProjetos([id], g.id, g.nome); // mudar o nome da conta atualiza o cliente dos seus projetos
         this.renderAtual();
         App.toast(id ? 'Conta guardada.' : 'Conta criada.');
-        if (!id) this.abrirConta(g.id);
+        if (id) App.formGuardado(m); else this.abrirConta(g.id);
       } catch (err) { this.avisoErro(err); }
     });
     const bDel = m.querySelector('#ctEliminar');
@@ -1857,8 +1867,9 @@ const Crm = {
   criarContaPorCima(aoCriar) {
     const c = this.novaConta();
     const raiz = this.abrirPorCima('Nova conta', `${this.htmlFormConta(c)}
-      <div class="crm-acoes-form">
-        <button type="button" class="btn btn-primary" id="ctGuardar">Criar conta</button>
+      <div class="crm-acoes-form barra-guardar">
+        <span id="ctMsg" class="calc-line barra-msg" style="color:var(--vermelho);"></span>
+        <button type="button" class="btn btn-primary" id="ctGuardar" data-guardar>Criar conta</button>
         <button type="button" class="btn" id="ctCancelar">Cancelar</button>
       </div>`);
     raiz.querySelector('#ctCancelar').addEventListener('click', () => this.fecharPorCima());
@@ -1952,8 +1963,9 @@ const Crm = {
     const c = this.idx.conta.get(contaId);
     if (!c) return;
     const raiz = this.abrirPorCima(`Editar conta — ${c.nome}`, `${this.htmlFormConta(c)}
-      <div class="crm-acoes-form">
-        <button type="button" class="btn btn-primary" id="ctGuardar">Guardar</button>
+      <div class="crm-acoes-form barra-guardar">
+        <span id="ctMsg" class="calc-line barra-msg" style="color:var(--vermelho);"></span>
+        <button type="button" class="btn btn-primary" id="ctGuardar" data-guardar>Guardar</button>
         <button type="button" class="btn" id="ctCancelar">Cancelar</button>
       </div>`);
     raiz.querySelector('#ctCancelar').addEventListener('click', () => this.verContaPorCima(contaId, aoMudar));
@@ -2313,8 +2325,8 @@ const Crm = {
         </div>
         ${ops.length ? `<div class="table-scroll" style="max-height:55vh;"><table class="tabela-crud"><thead><tr><th>Oportunidade</th><th>Etapa</th><th>Valor</th><th>Responsável</th><th>Fecho previsto</th><th>Nova data de fecho</th></tr></thead><tbody>${linhas}</tbody></table></div>`
           : '<p class="hint" style="margin:14px 0;">Nenhuma oportunidade nesta situação. 🎉</p>'}
-        <div style="display:flex;gap:10px;align-items:center;margin-top:12px;">
-          <button type="button" class="btn btn-primary" data-rev-guardar disabled>Guardar datas</button>
+        <div class="barra-guardar sem-estado">
+          <button type="button" class="btn btn-primary" data-rev-guardar data-guardar disabled>Guardar datas</button>
           <button type="button" class="btn" data-rev-cancelar>Cancelar</button>
           <span class="hint" data-rev-contagem style="margin:0 0 0 auto"></span>
         </div>`;

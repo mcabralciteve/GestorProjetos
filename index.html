@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Sora:wght@600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=20261203a">
+<link rel="stylesheet" href="css/style.css?v=20261203c">
 <script>
   // Aplica o tema guardado antes da primeira pintura da página, para não haver um "flash" do
   // tema claro antes do resto da app carregar.
@@ -968,8 +968,10 @@
       <p class="pagina-sub" style="margin:0;">Cada pessoa pode desligar estes emails em "A minha conta". O resumo diário tem a sua própria função no servidor (supabase/functions/lembrete-agenda). Hora local de Lisboa; o envio real pode atrasar-se até 10 minutos da hora pedida.</p>
       <label style="flex-direction:row;align-items:center;gap:8px;margin-top:6px;"><input type="checkbox" id="defLembretePiloto"> Modo piloto — só enviar a quem estiver marcado em Pessoas (coluna "Piloto")</label>
       <p class="pagina-sub" style="margin:0;">Útil enquanto a app ainda não está disseminada a toda a gente: liga isto e marca só os colegas do piloto em Configurações → Pessoas — ninguém mais recebe lembretes automáticos, mesmo que os dois interruptores acima estejam ligados. Desliga quando quiseres voltar a enviar a toda a gente.</p>
-      <button class="btn btn-primary" id="btnGuardarDefinicoes" style="margin-top:10px;">Guardar</button>
-      <span id="defMsg" class="calc-line" style="border:none;display:block;margin-top:6px;"></span>
+      <div class="barra-guardar">
+        <span id="defMsg" class="calc-line barra-msg"></span>
+        <button class="btn btn-primary" id="btnGuardarDefinicoes" data-guardar>Guardar</button>
+      </div>
     </div>
 
     <div class="card" style="max-width:480px;margin-top:16px;">
@@ -980,8 +982,10 @@
         <label>Perto do limite a partir de (%) <input type="number" id="ocupLimiteAlto" min="1" max="199" step="1"></label>
       </div>
       <label>Sobre-alocado acima de (%)<input type="number" id="ocupLimiteCritico" min="1" max="300" step="1"></label>
-      <button class="btn btn-primary" id="btnGuardarOcupacao" style="margin-top:10px;">Guardar</button>
-      <span id="ocupMsg" class="calc-line" style="border:none;display:block;margin-top:6px;"></span>
+      <div class="barra-guardar">
+        <span id="ocupMsg" class="calc-line barra-msg"></span>
+        <button class="btn btn-primary" id="btnGuardarOcupacao" data-guardar>Guardar</button>
+      </div>
     </div>
 
     <div class="card" style="max-width:480px;margin-top:16px;">
@@ -1153,8 +1157,10 @@
         <label><span>Notas <span style="font-weight:400;color:var(--cinza-500);">(opcional)</span></span>
           <textarea id="regNotas" rows="2"></textarea>
         </label>
-        <button type="submit" class="btn btn-primary" id="btnSubmeterRegisto">Registar Horas</button>
-        <span id="regMsg" class="calc-line" style="border:none;padding:0;margin-left:10px;display:inline-block;"></span>
+        <div class="barra-guardar sem-estado">
+          <span id="regMsg" class="calc-line barra-msg"></span>
+          <button type="submit" class="btn btn-primary" id="btnSubmeterRegisto" data-guardar>Registar Horas</button>
+        </div>
         <p class="hint" style="margin-top:10px;"><span style="color:var(--vermelho);">*</span> campo obrigatório</p>
       </form>
     </div>
@@ -1417,9 +1423,11 @@
             <input type="time" id="reservaHoraFim" required>
           </label>
         </div>
-        <button type="submit" class="btn btn-primary" id="btnReservaViatura">Gerar Excel e Enviar por Email</button>
+        <div class="barra-guardar sem-estado">
+          <span id="reservaMsg" class="calc-line barra-msg"></span>
+          <button type="submit" class="btn btn-primary" id="btnReservaViatura">Gerar Excel e Enviar por Email</button>
+        </div>
         <p class="hint" style="margin-top:10px;"><span class="obrig">*</span> campo obrigatório</p>
-        <span id="reservaMsg" class="calc-line" style="border:none;padding:0;display:block;margin-top:6px;"></span>
       </form>
     </div>
 
@@ -1480,13 +1488,13 @@
 <script src="js/analise-horas.js?v=20261016b"></script>
 <script src="js/analise-financeira.js?v=20261130a"></script>
 <script src="js/crm-logica.js?v=20261202a"></script>
-<script src="js/crm.js?v=20261202a"></script>
+<script src="js/crm.js?v=20261203a"></script>
 <script src="js/orcamento-logica.js?v=20261010a"></script>
 <script src="js/orcamento-export.js?v=20261012a"></script>
 <script src="js/orcamento-word.js?v=20261011b"></script>
 <script src="js/orcamento-envio.js?v=20261012a"></script>
 <script src="js/pasta-local.js?v=20261123a"></script>
-<script src="js/orcamentos.js?v=20261123a"></script>
+<script src="js/orcamentos.js?v=20261203a"></script>
 <script src="js/pessoas-logica.js?v=20261101a"></script>
 <script src="js/icones.js?v=20261130d"></script>
 <script src="js/agendamento-logica.js?v=20261101a"></script>
@@ -1506,9 +1514,9 @@
 <script src="js/horas-reais-logica.js?v=20261104a"></script>
 <script src="js/capacidade-comercial.js?v=20261105b"></script>
 <script src="js/capacidade-excel.js?v=20261106a"></script>
-<script src="js/reunioes.js?v=20261203a"></script>
+<script src="js/reunioes.js?v=20261203b"></script>
 <script src="js/licencas-logica.js?v=20261116a"></script>
-<script src="js/licencas.js?v=20261116b"></script>
-<script src="js/app.js?v=20261202a"></script>
+<script src="js/licencas.js?v=20261203a"></script>
+<script src="js/app.js?v=20261203a"></script>
 </body>
 </html>
