@@ -546,6 +546,8 @@ const App = {
       Reunioes.carregarEmFundo();
       Licencas.carregarEmFundo();
       OrcprevEstado.aoEntrar();
+      this._backup.lidoEm = 0;
+      this.verEstadoBackup();
     } else if (!autenticadoAgora && this.sessaoAtiva) {
       this.sessaoAtiva = false;
       Crm.limpar();
@@ -4730,7 +4732,7 @@ const App = {
   //  - REFEITAS_AO_ABRIR: o irParaAba já as desenha de qualquer maneira — basta não as desenhar enquanto o separador está escondido;
   //  - ABAS_SUJAS: o irParaAba não as desenha, por isso ficam marcadas e refazem-se na abertura (refazerAbaSuja).
   // O que é barato, ou que alimenta caixas de escolha usadas noutros sítios, continua a refazer-se sempre.
-  REFEITAS_AO_ABRIR: { dashboard: ['renderDashboard'], gantt: ['renderGanttAtual'], dia: ['renderRegistoDia'], alocacoes: ['renderCalendarioAlocacoes'] },
+  REFEITAS_AO_ABRIR: { dashboard: ['renderDashboard'], gantt: ['renderGanttAtual'], dia: ['renderRegistoDia'], alocacoes: ['renderCalendarioAlocacoes'], definicoes: ['verEstadoBackup'] },
   ABAS_SUJAS: {
     gantt: ['renderTabelaTarefas'], projetos: ['renderTabelaProjetos'], portefolio: ['renderPortefolio'], orcprev: ['renderQuadroOrcprev'],
     ausencias: ['renderTabelaAusencias', 'renderCalendarioEquipaAusencias', 'renderCalendarioFerias'],
@@ -5031,6 +5033,7 @@ const App = {
       n += this.equipaDiasIncompletosCount();
     }
     if (this.souAdmin() || this.souGestorDeAlgumProjeto() || this.souLiderDeAlgumaEquipa()) n += this.saidasPorResolverLista().length;
+    if (this.avisoBackup()) n += 1;
     return n;
   },
   // Quantos pedidos de ausência (das pessoas que posso decidir) estão pendentes — mesmo critério do
@@ -5053,6 +5056,8 @@ const App = {
     const perfil = this.perfilAtual();
     const meuRecurso = perfil ? this.state.recursos.find(r => r.id === perfil.recursoId) : null;
     const itens = [];
+    const backup = this.avisoBackup();
+    if (backup) itens.push({ key: 'backup', texto: backup, sub: 'Configurações → Definições' });
     if (meuRecurso) {
       const n = this.diasIncompletosRecurso(meuRecurso.id, this.DIAS_JANELA_REGISTO_INCOMPLETO).length;
       if (n) itens.push({ key: 'meusDiasIncompletos', texto: `${n} dia(s) por preencher`, sub: 'Os meus dias por preencher' });
@@ -5104,6 +5109,11 @@ const App = {
     // Follow-ups do CRM não são um cartão do Dashboard: levam ao separador respetivo.
     if (key === 'crmFollowups') { this.irParaAba('crmFollowups'); return; }
     if (key === 'licencasAprovar') { Licencas.verParaAprovar(); return; }
+    if (key === 'backup') {
+      this.irParaAba('definicoes');
+      requestAnimationFrame(() => document.getElementById('backupEstado')?.scrollIntoView({ block: 'center' }));
+      return;
+    }
     if (this.dashboardWidgetsOcultosSet().has(key)) this.alternarWidgetDashboard(key);
     this.irParaAba('dashboard');
     this.renderDashboard();
@@ -11344,6 +11354,7 @@ const App = {
     document.querySelectorAll('.tabs-grupo').forEach(g => g.classList.toggle('active', g.dataset.grupo === grupo));
     this.refazerAbaSuja(nome); // o que mudou enquanto este separador estava escondido (ver renderTudo)
     if (nome === 'dashboard') this.renderDashboard();
+    if (nome === 'definicoes') this.verEstadoBackup();
     if (nome === 'gantt') this.renderGanttAtual();
     if (nome === 'dia') { this.renderRegistoDia(); this.renderCalendarioRegisto(); this.centrarHojeCalendario(); }
     if (nome === 'alocacoes') { this.renderCalendarioAlocacoes(); this.centrarHojeCalendario(); }
@@ -11689,8 +11700,8 @@ const App = {
       document.head.appendChild(s);
     });
   },
-  // Backup manual dos dados (ver js/backup.js) — só Administrador, e só a partir do que já está
-  // carregado em memória (state), que é sempre o espelho fiel do que está na Supabase.
+  // Backup completo para fora do Supabase (ver js/backup.js e supabase/backup_completo.sql) — só Administrador. É a base de
+  // dados que gera os ficheiros, por isso vão sempre todas as tabelas, tal como estão gravadas neste momento.
   async exportarBackup() {
     if (!this.souAdmin()) return;
     const e = this.els;
@@ -11699,19 +11710,15 @@ const App = {
     e.btnExportarBackup.disabled = true;
     try {
       const dataStr = DateUtil.todayISO().replace(/-/g, '');
-      // As reuniões só se leem quando se abre o separador: carrega-as agora para entrarem no backup (sem a tabela, ficam de fora).
-      try { await Reunioes.carregar(true); } catch (e) { /* tabela por criar */ }
-      try { await Licencas.carregar(true); } catch (e) { /* tabela por criar */ } // o backup é só do Administrador, que vê todas as licenças
-      const estadoBackup = { ...this.state, comentarios: this.comentarios, reunioes: Reunioes.lista, licencas: Licencas.lista };
-      const sql = Backup.gerarSQL(estadoBackup);
-      this.descarregarBlob(new Blob([sql], { type: 'text/plain;charset=utf-8' }), `backup_dados_${dataStr}.sql`);
-
+      const { data, error } = await supabaseClient.rpc('backup_completo_admin');
+      if (error) throw error;
+      const resumo = Backup.conferir(data);
       if (typeof XLSX === 'undefined') await this.carregarScript('lib/xlsx.full.min.js');
-      const excelBlob = Backup.gerarExcelBlob(estadoBackup);
-      this.descarregarBlob(excelBlob, `backup_dados_${dataStr}.xlsx`);
+      const zip = await Backup.gerarZip(data, resumo, dataStr, JSZip, XLSX);
+      this.descarregarBlob(zip, `fio_backup_completo_${dataStr}.zip`);
 
       e.backupMsg.style.color = 'var(--verde)';
-      e.backupMsg.textContent = `Backup gerado (${dataStr}): 2 ficheiros descarregados (.sql e .xlsx).`;
+      e.backupMsg.textContent = `Backup descarregado: ${resumo.nTabelas} tabelas e ${resumo.nLinhas} linhas conferidas, mais estrutura e contas.`;
     } catch (err) {
       console.error(err);
       e.backupMsg.style.color = 'var(--vermelho)';
@@ -11719,6 +11726,44 @@ const App = {
     } finally {
       e.btnExportarBackup.disabled = false;
     }
+  },
+  // Estado das cópias automáticas (Configurações → Definições). Também alimenta o aviso no sino do Administrador, para uma
+  // falha não passar despercebida. Lê no máximo de 5 em 5 minutos.
+  _backup: { lidoEm: 0, estado: null, erro: '' },
+  async verEstadoBackup() {
+    if (!this.souAdmin() || !this.sessaoAtiva) return;
+    const b = this._backup;
+    if (Date.now() - b.lidoEm >= 5 * 60 * 1000) {
+      b.lidoEm = Date.now();
+      try {
+        const { data, error } = await supabaseClient.rpc('backup_estado_admin');
+        if (error) throw error;
+        b.estado = Backup.estadoAutomatico(data);
+        b.erro = '';
+      } catch (err) {
+        console.error(err);
+        b.estado = null;
+        b.erro = err.message || String(err);
+      }
+      this.renderNotificacoes();
+    }
+    this.mostrarEstadoBackup();
+  },
+  avisoBackup() {
+    const estado = this._backup.estado;
+    if (!this.souAdmin() || !estado || estado.ok) return '';
+    return 'Backup automático a verificar: ' + estado.partes.filter(p => p.situacao !== 'ok').map(p => p.nome.toLowerCase()).join(', ');
+  },
+  mostrarEstadoBackup() {
+    const el = document.getElementById('backupEstado');
+    if (!el) return;
+    const { estado, erro } = this._backup;
+    if (!estado) { el.innerHTML = erro ? `<p class="backup-erro">Não foi possível ler o estado dos backups: ${escapeHtml(erro)}</p>` : ''; return; }
+    const quando = iso => new Date(iso).toLocaleString('pt-PT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    const tamanho = n => n >= 1048576 ? (n / 1048576).toLocaleString('pt-PT', { maximumFractionDigits: 1 }) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+    el.innerHTML = '<ul>' + estado.partes.map(p => p.situacao === 'sem'
+      ? `<li class="sem"><b>– ${p.nome}</b><span>ainda sem cópia automática</span></li>`
+      : `<li class="${p.situacao}"><b>${p.situacao === 'ok' ? '✓' : '⚠'} ${p.nome}</b><span>${p.situacao === 'ok' ? '' : 'atrasado · '}${quando(p.quando)} · ${tamanho(p.bytes)} · ${p.total} ${p.total === 1 ? 'cópia' : 'cópias'}</span></li>`).join('') + '</ul>';
   },
   // Até 3 deslocamentos (±1..±5 dias úteis, os mais pequenos primeiro, para a frente antes de para
   // trás) que resolvem o conflito de "recurso" sem criar outro — a simulação vive em

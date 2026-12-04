@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Sora:wght@600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=20261203c">
+<link rel="stylesheet" href="css/style.css?v=20261204b">
 <script>
   // Aplica o tema guardado antes da primeira pintura da página, para não haver um "flash" do
   // tema claro antes do resto da app carregar.
@@ -1001,9 +1001,14 @@
     </div>
 
     <div class="card" style="max-width:480px;margin-top:16px;">
-      <h3 style="margin-top:0;">💾 Backup dos Dados</h3>
-      <p class="pagina-sub" style="margin-top:0;">A app não tem acesso ao backup automático (pago) do Supabase. Este botão gera, na hora, uma cópia de todos os dados atuais em dois ficheiros: um <b>.sql</b> — o que serve para recriar a base de dados de raiz, se alguma vez for preciso (instruções dentro do próprio ficheiro) — e um <b>.xlsx</b>, só para leitura/conferência. Não inclui contas de login: cada pessoa tem de voltar a criar conta com o mesmo email, e liga-se sozinha aos dados restaurados.</p>
-      <button class="btn btn-primary" id="btnExportarBackup">Exportar Backup (.sql + .xlsx)</button>
+      <h3 style="margin-top:0;">💾 Backup</h3>
+      <p class="pagina-sub" style="margin-top:0;">Todas as madrugadas fica guardada no Supabase uma cópia dos <b>dados</b>, da <b>estrutura</b> da base de dados, das <b>contas de login</b> e do <b>código</b> da aplicação (os últimos 30 dias e a primeira de cada mês durante um ano).</p>
+      <div id="backupEstado" class="backup-estado" aria-live="polite"></div>
+      <p class="pagina-sub">Essas cópias ficam no mesmo Supabase: descarrega de vez em quando um backup para fora (OneDrive). O .zip traz a estrutura, as contas (sem passwords), os dados em .sql e em Excel e as instruções. Tem dados confidenciais.</p>
+      <div class="backup-acoes">
+        <button class="btn btn-primary" id="btnExportarBackup">Descarregar backup completo (.zip)</button>
+        <a class="btn" id="lnkCodigoBackup" href="https://github.com/mcabralciteve/GestorProjetos/archive/refs/heads/main.zip" rel="noopener">Descarregar o código (.zip)</a>
+      </div>
       <span id="backupMsg" class="calc-line" style="border:none;display:block;margin-top:6px;"></span>
     </div>
   </div>
@@ -1484,7 +1489,7 @@
 <script src="js/capacidade.js?v=20261124a"></script>
 <script src="js/portfolio-gantt.js?v=20261101a"></script>
 <script src="js/reserva-viatura.js?v=20261130a"></script>
-<script src="js/backup.js?v=20261130a"></script>
+<script src="js/backup.js?v=20261204a"></script>
 <script src="js/analise-horas.js?v=20261016b"></script>
 <script src="js/analise-financeira.js?v=20261130a"></script>
 <script src="js/crm-logica.js?v=20261202a"></script>
@@ -1517,6 +1522,6 @@
 <script src="js/reunioes.js?v=20261203b"></script>
 <script src="js/licencas-logica.js?v=20261116a"></script>
 <script src="js/licencas.js?v=20261203a"></script>
-<script src="js/app.js?v=20261203a"></script>
+<script src="js/app.js?v=20261204a"></script>
 </body>
 </html>
