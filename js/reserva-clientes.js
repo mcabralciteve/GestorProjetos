@@ -33,6 +33,12 @@ const ReservaClientes = {
     const n = this.norm(nome);
     return n ? (lista || []).find(c => this.norm(c.nome) === n) || null : null;
   },
+  // A sugestão que fica logo marcada (a que o Tab ou o Enter aceitam): a que tem exatamente o nome escrito, senão a primeira.
+  preferida(resultados, termo) {
+    if (!resultados || !resultados.length) return -1;
+    const t = this.norm(termo);
+    return Math.max(0, resultados.findIndex(c => this.norm(c.nome) === t));
+  },
   // O que fica na localidade quando o cliente muda. "escolhido": a pessoa escolheu-o na lista (ou escolheu o projeto) — aí
   // a localidade do cliente substitui o que lá estiver. Enquanto só escreve, o que ela própria escreveu não se toca.
   proximaLocalidade({ atual, automatica, cliente, escolhido }) {
@@ -125,16 +131,20 @@ const ReservaClientes = {
     if (document.activeElement !== campo || !campo.value.trim() || (!this.lidoEm && !this.aLer)) { this.fechar(); return; }
     const todos = this.filtrar(this.lista, campo.value);
     this.resultados = todos.slice(0, this.MAXIMO);
-    this.ativo = -1;
+    this.ativo = this.preferida(this.resultados, campo.value);
     let html = this.resultados.map((c, i) =>
       `<div class="sugestao" role="option" id="reservaCliente${i}" data-i="${i}" aria-selected="false"><b>${escapeHtml(c.nome)}</b><span>${escapeHtml(c.localidade || '')}</span></div>`).join('');
     if (!this.lidoEm) html = '<div class="sugestoes-nota">A carregar os clientes…</div>';
     else if (!todos.length) html = '<div class="sugestoes-nota">Não está nos clientes do CRM — fica o nome que escreveres.</div>';
-    else if (todos.length > this.MAXIMO) html += `<div class="sugestoes-nota">Mais ${todos.length - this.MAXIMO} — continua a escrever.</div>`;
+    else {
+      const mais = todos.length - this.resultados.length;
+      html += `<div class="sugestoes-nota">${mais ? `Mais ${mais} — continua a escrever. ` : ''}Tab ou Enter escolhe · Esc fica com o que escreveste.</div>`;
+    }
     caixa.innerHTML = html;
     caixa.hidden = false;
     campo.setAttribute('aria-expanded', 'true');
     campo.removeAttribute('aria-activedescendant');
+    this.realcar(false);
   },
   fechar() {
     const campo = this.el('reservaEmpresa'), caixa = this.el('reservaEmpresaLista');
@@ -155,7 +165,10 @@ const ReservaClientes = {
     if ((ev.key === 'ArrowDown' || ev.key === 'ArrowUp') && n) {
       ev.preventDefault();
       this.ativo = ev.key === 'ArrowDown' ? (this.ativo + 1) % n : (this.ativo <= 0 ? n - 1 : this.ativo - 1);
-      this.realcar();
+      this.realcar(true);
+    } else if (ev.key === 'Tab' && !ev.shiftKey) {
+      // Aceita a sugestão marcada e deixa o Tab seguir para o campo seguinte.
+      if (this.ativo >= 0) this.escolher(this.ativo);
     } else if (ev.key === 'Enter' && !ev.ctrlKey && !ev.metaKey) {
       // Com a lista aberta, o Enter escolhe (ou só a fecha) — nunca envia o pedido sem querer.
       ev.preventDefault();
@@ -165,13 +178,13 @@ const ReservaClientes = {
       this.fechar();
     }
   },
-  realcar() {
+  realcar(rolar) {
     const campo = this.el('reservaEmpresa'), caixa = this.el('reservaEmpresaLista');
     caixa.querySelectorAll('[data-i]').forEach(o => {
       const sim = Number(o.dataset.i) === this.ativo;
       o.classList.toggle('ativa', sim);
       o.setAttribute('aria-selected', String(sim));
-      if (sim) { campo.setAttribute('aria-activedescendant', o.id); o.scrollIntoView({ block: 'nearest' }); }
+      if (sim) { campo.setAttribute('aria-activedescendant', o.id); if (rolar) o.scrollIntoView({ block: 'nearest' }); }
     });
   },
   escolher(i) {

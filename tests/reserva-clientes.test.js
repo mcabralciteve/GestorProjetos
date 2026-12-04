@@ -38,3 +38,9 @@ test('localidade: preenche sozinha, deixa alterar e não apaga o que a pessoa es
   assert.deepEqual(p('Porto', '', lista[3], true), { valor: 'Porto', automatica: '' });
   assert.deepEqual(p('Porto', '', lista[0], true), { valor: 'Tamel', automatica: 'Tamel' });
 });
+
+test('a sugestão marcada (Tab/Enter) é a do nome exato, senão a primeira', () => {
+  assert.equal(R.preferida(R.filtrar(lista, 'texteis'), 'texteis'), 0);
+  assert.equal(R.preferida([lista[0], lista[1]], ' texteis alfa '), 1);
+  assert.equal(R.preferida([], 'nada'), -1);
+});
