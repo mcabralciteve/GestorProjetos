@@ -553,6 +553,8 @@ const App = {
       Crm.limpar();
       Reunioes.limpar();
       Licencas.limpar();
+      ReservaClientes.limpar();
+      this._opcoesComerciais = null;
       OrcprevEstado.limpar();
       this.limparRetornos();
       this.state = this.estadoVazio();
@@ -4075,40 +4077,57 @@ const App = {
   // ---------- Registo de Horas ----------
   ULTIMA_PESSOA_KEY: 'gp_ultima_pessoa',
   // ---------- Registo de horas comercial: associar a cliente e oportunidade do CRM ----------
-  // Para os tipos de trabalho marcados como "comerciais" (Tipos de Trabalho → Comercial). Mostra a lista de clientes do CRM e, ao
-  // escolher um, as suas oportunidades em curso; "Outro/Outra…" deixa escrever à mão quando não existe. Sem acesso ao CRM (só
-  // Administrador, Diretores e Team Leaders têm) ficam só os dois campos de texto. Opcional: sem escolha, o registo fica como sempre.
+  // Para os tipos de trabalho marcados como "comerciais" (Tipos de Trabalho → Comercial). Mostra a lista de clientes e, ao
+  // escolher um, as suas oportunidades em curso; "Outro/Outra…" deixa escrever à mão quando não existe. Quem tem acesso ao CRM
+  // vê todos os clientes; os outros veem os da sua área (ver registo_comercial_opcoes em supabase/clientes_sem_crm.sql).
+  // Se não der para ler a lista, ficam os dois campos de texto. Opcional: sem escolha, o registo fica como sempre.
   // Devolve { ler() } com { crmContaId, crmOportunidadeId, cliente, oportunidadeTexto }.
+  _opcoesComerciais: null,   // { dono, lidoEm, promessa }
+  carregarOpcoesComerciais() {
+    const c = this._opcoesComerciais;
+    if (c && c.dono === this.usuarioAtualId && Date.now() - c.lidoEm < 5 * 60 * 1000) return c.promessa;
+    const promessa = (async () => {
+      const { data, error } = await supabaseClient.rpc('registo_comercial_opcoes');
+      if (error) throw error;
+      return data;
+    })();
+    this._opcoesComerciais = { dono: this.usuarioAtualId, lidoEm: Date.now(), promessa };
+    promessa.catch(() => { this._opcoesComerciais = null; }); // volta a tentar na próxima vez
+    return promessa;
+  },
   montarAssociacaoComercial(raiz, inicial) {
     const ini = inicial || {};
     const RC = RegistoComercial;
     const crmAcesso = Crm.podeVer();
-    let estado = 'a-carregar';        // 'a-carregar' | 'crm' | 'texto'
+    let estado = 'a-carregar';        // 'a-carregar' | 'lista' | 'texto'
     let sel = { conta: '', op: '', clienteTxt: ini.cliente || '', opTxt: ini.oportunidadeTexto || '' };
-    const etapas = () => Crm.idx.etapa || new Map();
+    let daArea = null;                // { contas, oportunidades, etapas } de quem não tem acesso ao CRM
+    const dados = () => daArea || { contas: Crm.d.contas, oportunidades: Crm.d.oportunidades, etapas: Crm.idx.etapa || new Map() };
     const campoTexto = (rot, chave, valor, dica) => `<label><span class="rotulo-campo">${rot}${dica ? ` <span class="nota">${dica}</span>` : ''}</span><input type="text" data-rc="${chave}" value="${escapeAttr(valor)}" autocomplete="off"></label>`;
     const desenhar = () => {
       let corpo;
       if (estado === 'a-carregar') {
-        corpo = '<p class="hint" style="margin:0;">A carregar os clientes e oportunidades do CRM…</p>';
+        corpo = '<p class="hint" style="margin:0;">A carregar os clientes e oportunidades…</p>';
       } else if (estado === 'texto') {
         corpo = `<div class="row-2">${campoTexto('Cliente', 'clienteTxt', sel.clienteTxt)}${campoTexto('Oportunidade', 'opTxt', sel.opTxt)}</div>
-          ${crmAcesso ? '<p class="hint" style="margin:0;">Não consegui ler o CRM — escreve o cliente e a oportunidade à mão.</p>' : '<p class="hint" style="margin:0;">Escreve o cliente e a oportunidade (o CRM só está disponível para Administradores, Diretores e Team Leaders).</p>'}`;
+          <p class="hint" style="margin:0;">Não consegui ler a lista de clientes — escreve o cliente e a oportunidade à mão.</p>`;
       } else {
-        const contas = RC.contasOrdenadas(Crm.d.contas);
+        const { contas: todas, oportunidades, etapas } = dados();
+        const contas = RC.contasOrdenadas(todas);
         const opcoesConta = '<option value="">— Sem associação —</option>' +
           contas.map(c => `<option value="${escapeAttr(c.id)}" ${sel.conta === c.id ? 'selected' : ''}>${escapeHtml(c.nome)}</option>`).join('') +
           `<option value="${RC.OUTRO}" ${sel.conta === RC.OUTRO ? 'selected' : ''}>Outro cliente (não existe na lista)…</option>`;
-        const abertas = sel.conta && sel.conta !== RC.OUTRO ? RC.oportunidadesAbertas(sel.conta, Crm.d.oportunidades, etapas()) : [];
+        const abertas = sel.conta && sel.conta !== RC.OUTRO ? RC.oportunidadesAbertas(sel.conta, oportunidades, etapas) : [];
         const opcoesOp = '<option value="">— Só o cliente (sem oportunidade) —</option>' +
-          abertas.map(o => `<option value="${escapeAttr(o.id)}" ${sel.op === o.id ? 'selected' : ''}>${escapeHtml(o.titulo)}${(etapas().get(o.etapa_id) || {}).nome ? ' · ' + escapeHtml(etapas().get(o.etapa_id).nome) : ''}</option>`).join('') +
+          abertas.map(o => `<option value="${escapeAttr(o.id)}" ${sel.op === o.id ? 'selected' : ''}>${escapeHtml(o.titulo)}${(etapas.get(o.etapa_id) || {}).nome ? ' · ' + escapeHtml(etapas.get(o.etapa_id).nome) : ''}</option>`).join('') +
           `<option value="${RC.OUTRA}" ${sel.op === RC.OUTRA ? 'selected' : ''}>Outra oportunidade (não existe na lista)…</option>`;
         const mostraCliente = sel.conta === RC.OUTRO, mostraOp = sel.conta === RC.OUTRO || sel.op === RC.OUTRA;
         corpo = `<div class="row-2">
             <label><span class="rotulo-campo">Cliente</span><select data-rc="conta">${opcoesConta}</select></label>
             <label><span class="rotulo-campo">Oportunidade em curso</span><select data-rc="op" ${!sel.conta || sel.conta === RC.OUTRO ? 'disabled' : ''}>${opcoesOp}</select></label>
           </div>
-          ${mostraCliente || mostraOp ? `<div class="row-2">${mostraCliente ? campoTexto('Nome do cliente', 'clienteTxt', sel.clienteTxt) : '<span></span>'}${mostraOp ? campoTexto('Oportunidade', 'opTxt', sel.opTxt) : '<span></span>'}</div>` : ''}`;
+          ${mostraCliente || mostraOp ? `<div class="row-2">${mostraCliente ? campoTexto('Nome do cliente', 'clienteTxt', sel.clienteTxt) : '<span></span>'}${mostraOp ? campoTexto('Oportunidade', 'opTxt', sel.opTxt) : '<span></span>'}</div>` : ''}
+          ${daArea ? `<p class="hint" style="margin:0;">${contas.length ? 'Aparecem os clientes e as oportunidades em curso da tua área.' : 'A tua área não tem clientes com oportunidades em curso nem projetos ativos.'} Se faltar, escolhe «Outro cliente» e escreve.</p>` : ''}`;
       }
       raiz.innerHTML = `<div class="rc-bloco"><p class="hint" style="margin:0 0 6px;"><b>Atividade comercial</b> — associa-a a uma oportunidade (opcional).</p>${corpo}</div>`;
       raiz.querySelectorAll('select[data-rc]').forEach(s => s.addEventListener('change', () => {
@@ -4119,16 +4138,17 @@ const App = {
       raiz.querySelectorAll('input[data-rc]').forEach(i => i.addEventListener('input', () => { sel[i.dataset.rc] = i.value; }));
     };
     const iniciar = () => {
-      sel = Object.assign(sel, RC.estadoInicial(ini, Crm.d.contas, Crm.d.oportunidades));
-      estado = 'crm';
+      sel = Object.assign(sel, RC.estadoInicial(ini, dados().contas, dados().oportunidades));
+      estado = 'lista';
       desenhar();
     };
+    const semLista = err => { console.error(err); estado = 'texto'; desenhar(); };
     desenhar();
-    if (!crmAcesso) { estado = 'texto'; desenhar(); }
+    if (!crmAcesso) this.carregarOpcoesComerciais().then(r => { daArea = RC.dasOpcoes(r, ini); iniciar(); }).catch(semLista);
     else if (Crm.carregado) iniciar();
-    else Crm.carregar().then(iniciar).catch(() => { estado = 'texto'; desenhar(); });
+    else Crm.carregar().then(iniciar).catch(semLista);
     return {
-      ler: () => estado === 'crm' ? RC.resolver(sel, Crm.d.contas, Crm.d.oportunidades) : RC.resolverTexto(sel.clienteTxt, sel.opTxt, ini)
+      ler: () => estado === 'lista' ? RC.resolver(sel, dados().contas, dados().oportunidades) : RC.resolverTexto(sel.clienteTxt, sel.opTxt, ini)
     };
   },
 
@@ -9064,7 +9084,7 @@ const App = {
   // a escolha fica limitada aos que a pessoa está envolvida (meusProjetosEnvolvidos() — admin vê
   // todos), tal como no resto da app. Gestor de Projeto e Empresa/Evento são sugeridos ao escolher o
   // tipo/projeto (gestor da base de dados + cliente do projeto; nas atividades, o próprio requisitante
-  // e em branco) e a pessoa pode sempre editá-los; Localidade é sempre escrita. Área/Unidade e Chefia vêm sempre da
+  // e em branco) e a pessoa pode sempre editá-los; Localidade vem do cliente do CRM e também se edita. Área/Unidade e Chefia vêm sempre da
   // equipa da pessoa (também só leitura, independente do tipo escolhido): "Área/Unidade" impressa
   // no Mapa de Despesas é, na prática, o Departamento da equipa (não o nome da equipa/área em si —
   // são níveis diferentes); "Chefia" é sempre o Diretor dessa equipa.
@@ -9125,7 +9145,7 @@ const App = {
       e.reservaJustificacaoHint.textContent = (ehProjeto || !tipo) ? '' :
         `— descreve aqui do que se trata esta ${this.RESERVA_TIPOS_ATIVIDADE[tipo].toLowerCase()}`;
     }
-    if (e.reservaEmpresaHint) e.reservaEmpresaHint.textContent = ehProjeto ? '(cliente do projeto; podes editar)' : '(cliente ou evento a que vais)';
+    if (e.reservaEmpresaHint) e.reservaEmpresaHint.textContent = ehProjeto ? '(cliente do projeto; podes editar)' : '(procura ou escreve)';
 
     const semAcesso = !original && (!recurso || !e.reservaArea.value || !e.reservaChefia.value);
     if (e.reservaMsg && original && e.reservaMsg.style.color === 'var(--vermelho)') e.reservaMsg.textContent = '';
@@ -9145,18 +9165,20 @@ const App = {
   //  - Projeto: Gestor = o que consta na base de dados; Empresa = cliente do projeto.
   //  - Atividade comercial/interna/outra: Gestor = o próprio requisitante; Empresa/Evento em branco
   //    para a pessoa indicar o cliente ou evento a que vai.
+  //  - Localidade: a do cliente, quando ele existe no CRM (ver js/reserva-clientes.js).
   preencherAutomaticosReserva() {
     const e = this.els;
     const tipo = e.reservaTipoAssociacao ? e.reservaTipoAssociacao.value : '';
     const recurso = this.requisitanteDoFormReserva();
+    const p = tipo === 'projeto' ? this.state.projetos[e.reservaProjeto.value] : null;
     if (tipo === 'projeto') {
-      const p = this.state.projetos[e.reservaProjeto.value];
       e.reservaGestor.value = p ? this.nomesGestoresProjeto(p, '') : '';
       e.reservaEmpresa.value = p && p.cliente ? p.cliente : '';
     } else {
       e.reservaGestor.value = tipo && recurso ? recurso.nome : '';
       e.reservaEmpresa.value = '';
     }
+    ReservaClientes.doProjeto(p ? p.contaId : null);
   },
   // ---------- Alterar um pedido já enviado ----------
   reservaEmAlteracaoId: null,
@@ -9211,6 +9233,7 @@ const App = {
     e.reservaHoraInicio.value = r.horaInicio || '';
     e.reservaDataFim.value = r.dataFim || '';
     e.reservaHoraFim.value = r.horaFim || '';
+    ReservaClientes.reiniciar();
     this.renderTabelaReservasViatura();
     e.formReservaViatura.scrollIntoView({ behavior: 'smooth', block: 'start' });
     e.reservaJustificacao.focus({ preventScroll: true });
@@ -9219,6 +9242,7 @@ const App = {
     const e = this.els;
     this.reservaEmAlteracaoId = null;
     e.formReservaViatura.reset();
+    ReservaClientes.reiniciar();
     e.reservaMsg.textContent = '';
     e.reservaDataPedido.value = DateUtil.todayISO();
     this.renderFormReservaViatura();
@@ -9314,6 +9338,7 @@ const App = {
       }
       e.reservaMsg.style.color = 'var(--verde)';
       e.formReservaViatura.reset();
+      ReservaClientes.reiniciar();
       e.reservaDataPedido.value = DateUtil.todayISO();
       this.renderFormReservaViatura();
     } catch (err) {
@@ -11358,6 +11383,7 @@ const App = {
     if (nome === 'gantt') this.renderGanttAtual();
     if (nome === 'dia') { this.renderRegistoDia(); this.renderCalendarioRegisto(); this.centrarHojeCalendario(); }
     if (nome === 'alocacoes') { this.renderCalendarioAlocacoes(); this.centrarHojeCalendario(); }
+    if (nome === 'viaturas' && this.sessaoAtiva) ReservaClientes.carregar();
     if (nome === 'ausencias') this.aplicarModoAusencias();
     if (nome === 'analise') this.renderAnalise();
     if (nome === 'financeiro') this.renderFinanceiro();
@@ -12687,6 +12713,7 @@ const App = {
     if (e.formReservaViatura) e.formReservaViatura.addEventListener('submit', (ev) => { ev.preventDefault(); this.submeterFormReservaViatura(); });
     const bCancelarAlteracao = document.getElementById('btnCancelarAlteracaoReserva');
     if (bCancelarAlteracao) bCancelarAlteracao.addEventListener('click', () => this.cancelarAlteracaoReserva());
+    ReservaClientes.ligar();
     if (e.reservaProjeto) e.reservaProjeto.addEventListener('change', () => this.preencherAutomaticosReserva());
     if (e.reservaTipoAssociacao) e.reservaTipoAssociacao.addEventListener('change', () => { this.renderFormReservaViatura(); this.preencherAutomaticosReserva(); });
     if (e.btnGuardarDefinicoes) e.btnGuardarDefinicoes.addEventListener('click', () => this.guardarDefinicoes());

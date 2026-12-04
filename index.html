@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Sora:wght@600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=20261204b">
+<link rel="stylesheet" href="css/style.css?v=20261204c">
 <script>
   // Aplica o tema guardado antes da primeira pintura da página, para não haver um "flash" do
   // tema claro antes do resto da app carregar.
@@ -1385,10 +1385,13 @@
           </label>
         </div>
         <div class="row-2">
-          <label><span class="rotulo-campo"><span class="obrig">*</span> <span id="reservaEmpresaRotulo">Empresa / Evento</span> <span class="nota" id="reservaEmpresaHint"></span></span>
-            <input type="text" id="reservaEmpresa" required autocomplete="off">
-          </label>
-          <label><span class="rotulo-campo"><span class="obrig">*</span> Localidade</span>
+          <div class="campo-sugestoes">
+            <label><span class="rotulo-campo"><span class="obrig">*</span> <span id="reservaEmpresaRotulo">Empresa / Evento</span> <span class="nota" id="reservaEmpresaHint"></span></span>
+              <input type="text" id="reservaEmpresa" required autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="reservaEmpresaLista">
+            </label>
+            <div id="reservaEmpresaLista" class="sugestoes" role="listbox" aria-label="Clientes" hidden></div>
+          </div>
+          <label><span class="rotulo-campo"><span class="obrig">*</span> Localidade <span class="nota" id="reservaLocalidadeHint"></span></span>
             <input type="text" id="reservaLocalidade" required autocomplete="off">
           </label>
         </div>
@@ -1489,6 +1492,7 @@
 <script src="js/capacidade.js?v=20261124a"></script>
 <script src="js/portfolio-gantt.js?v=20261101a"></script>
 <script src="js/reserva-viatura.js?v=20261130a"></script>
+<script src="js/reserva-clientes.js?v=20261204a"></script>
 <script src="js/backup.js?v=20261204a"></script>
 <script src="js/analise-horas.js?v=20261016b"></script>
 <script src="js/analise-financeira.js?v=20261130a"></script>
@@ -1509,7 +1513,7 @@
 <script src="js/xlsx-estilo.js?v=20261106a"></script>
 <script src="js/previsao-logica.js?v=20261130b"></script>
 <script src="js/previsao.js?v=20261130c"></script>
-<script src="js/registo-comercial.js?v=20261019a"></script>
+<script src="js/registo-comercial.js?v=20261204a"></script>
 <script src="js/dashboard-ordem.js?v=20261023a"></script>
 <script src="js/navegacao.js?v=20261112a"></script>
 <script src="js/intervalo-horas.js?v=20261120a"></script>
@@ -1522,6 +1526,6 @@
 <script src="js/reunioes.js?v=20261203b"></script>
 <script src="js/licencas-logica.js?v=20261116a"></script>
 <script src="js/licencas.js?v=20261203a"></script>
-<script src="js/app.js?v=20261204a"></script>
+<script src="js/app.js?v=20261204b"></script>
 </body>
 </html>

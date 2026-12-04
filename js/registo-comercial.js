@@ -20,6 +20,27 @@ const RegistoComercial = {
       .sort((a, b) => String(a.titulo || '').localeCompare(String(b.titulo || ''), 'pt'));
   },
 
+  // Quem não tem acesso ao CRM recebe só os clientes e oportunidades em curso da sua área (registo_comercial_opcoes). Se o
+  // registo que se está a editar apontar para um cliente ou oportunidade que já não vem na lista (fechou, ou é de outra
+  // área), junta-o, para a ligação não se perder ao gravar.
+  dasOpcoes(resposta, reg) {
+    const r = reg || {};
+    const contas = ((resposta && resposta.contas) || []).map(c => ({ id: c.id, nome: c.nome }));
+    const etapas = new Map();
+    const oportunidades = ((resposta && resposta.oportunidades) || []).map(o => {
+      const etapa_id = 'etapa:' + (o.etapa || '');
+      etapas.set(etapa_id, { nome: o.etapa || '', categoria: 'aberta' });
+      return { id: o.id, conta_id: o.conta_id, titulo: o.titulo, etapa_id };
+    });
+    if (r.crmContaId) {
+      if (!contas.some(c => c.id === r.crmContaId)) contas.push({ id: r.crmContaId, nome: r.cliente || 'Cliente do registo' });
+      if (r.crmOportunidadeId && !oportunidades.some(o => o.id === r.crmOportunidadeId)) {
+        oportunidades.push({ id: r.crmOportunidadeId, conta_id: r.crmContaId, titulo: r.oportunidadeTexto || 'Oportunidade do registo', etapa_id: null });
+      }
+    }
+    return { contas, oportunidades, etapas };
+  },
+
   // Estado do seletor a partir de um registo já existente (ou {} para um novo).
   estadoInicial(reg, contas, oportunidades) {
     const r = reg || {};

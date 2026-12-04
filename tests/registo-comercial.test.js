@@ -56,3 +56,20 @@ test('rótulo e horas associadas a uma oportunidade / conta', () => {
   assert.equal(R.horasAssociadas(regs, { contaId: 'c1' }).horas, 6.5);          // a conta inclui os registos só com o cliente
   assert.equal(R.horasAssociadas(regs, {}).horas, 0);
 });
+
+test('sem acesso ao CRM: usa a lista da área e não perde a ligação de um registo que já não vem nela', () => {
+  const resposta = { contas: [{ id: 'c1', nome: 'Alfa SA' }], oportunidades: [{ id: 'o1', conta_id: 'c1', titulo: 'Auditoria', etapa: 'Lead' }] };
+  const novo = R.dasOpcoes(resposta, {});
+  assert.deepEqual(R.oportunidadesAbertas('c1', novo.oportunidades, novo.etapas).map(o => o.id), ['o1']);
+  assert.equal(novo.etapas.get(novo.oportunidades[0].etapa_id).nome, 'Lead');
+  assert.deepEqual(R.resolver({ conta: 'c1', op: 'o1' }, novo.contas, novo.oportunidades), { crmContaId: 'c1', crmOportunidadeId: 'o1', cliente: 'Alfa SA', oportunidadeTexto: 'Auditoria' });
+  // registo antigo com um cliente de outra área e uma oportunidade já fechada
+  const reg = { crmContaId: 'c9', crmOportunidadeId: 'o9', cliente: 'Fora SA', oportunidadeTexto: 'Já fechada' };
+  const d = R.dasOpcoes(resposta, reg);
+  const sel = R.estadoInicial(reg, d.contas, d.oportunidades);
+  assert.deepEqual(sel, { conta: 'c9', op: 'o9', clienteTxt: '', opTxt: '' });
+  assert.deepEqual(R.resolver(sel, d.contas, d.oportunidades), reg);
+  assert.deepEqual(R.oportunidadesAbertas('c9', d.oportunidades, d.etapas).map(o => o.titulo), ['Já fechada']);
+  // área sem nada (ou resposta vazia)
+  assert.deepEqual(R.dasOpcoes(null, null).contas, []);
+});
