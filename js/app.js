@@ -912,6 +912,14 @@ const App = {
   // "gestorId" é o principal (o primeiro) e "gestorIds" a lista completa.
   gestoresDoProjeto(p) { return PessoasLogica.gestoresDoProjeto(p); },
   ehGestorDoProjeto(p, recursoId) { return PessoasLogica.ehGestorDoProjeto(p, recursoId); },
+  // Opções dos filtros "Gestor": só quem tem pelo menos um destes projetos atribuído para gerir (ter conta não faz de ninguém
+  // gestor). Para ATRIBUIR um gestor a um projeto continuam a poder escolher-se todas as pessoas.
+  opcoesFiltroGestor(rotuloTodos, projetos) {
+    const ids = new Set(projetos.flatMap(p => this.gestoresDoProjeto(p)));
+    return `<option value="">${escapeHtml(rotuloTodos)}</option>` +
+      this.state.recursos.filter(r => ids.has(r.id)).sort((a, b) => a.nome.localeCompare(b.nome, 'pt'))
+        .map(r => `<option value="${escapeAttr(r.id)}">${escapeHtml(r.nome)}</option>`).join('');
+  },
   nomesGestoresProjeto(p, vazio) {
     const ids = this.gestoresDoProjeto(p);
     return ids.length ? ids.map(id => this.nomeUtilizador(id)).join(', ') : (vazio === undefined ? '—' : vazio);
@@ -2805,6 +2813,7 @@ const App = {
       PessoasLogica.definirGestores(p, lista);
       this.fecharModal();
       this.persist();
+      this.renderProjetoSelect();
       this.renderTudo();
       this.toast(lista.length ? `Gestores: ${this.nomesGestoresProjeto(p)}.` : 'O projeto ficou sem gestor.');
     });
@@ -2933,6 +2942,7 @@ const App = {
       const registo = PessoasLogica.aplicarNovosGestores(this.state, plano, deId, this.perfilAtual()?.recursoId);
       this.persist();
       this.fecharModal();
+      this.renderProjetoSelect();
       this.renderTudo();
       const aviso = await this.registarCargosNoHistorico(registo);
       this.toast(`Feito: ${plano.ops.length} projeto(s) com novo Gestor.${aviso}`);
@@ -4705,8 +4715,7 @@ const App = {
       // sessão; depois disso, o <select> é sempre a única fonte de verdade.
       const valorAtual = this._filtroGestorGanttSemeado ? selGestor.value : (this.filtroGestorGantt || '');
       this._filtroGestorGanttSemeado = true;
-      selGestor.innerHTML = '<option value="">Todos os gestores</option>' +
-        this.state.utilizadores.map(u => `<option value="${escapeAttr(u.recursoId || '')}">${escapeHtml(u.nome || u.email)}</option>`).join('');
+      selGestor.innerHTML = this.opcoesFiltroGestor('Todos os gestores', projetos);
       selGestor.value = valorAtual;
       this.filtroGestorGantt = selGestor.value;
       if (this.filtroGestorGantt) projetos = projetos.filter(p => this.ehGestorDoProjeto(p, this.filtroGestorGantt));
@@ -5810,7 +5819,7 @@ const App = {
     // Opções dos filtros (preservam o valor atual ao repopular).
     const e = this.els;
     const valorFiltroGestor = e.fProjGestor.value;
-    e.fProjGestor.innerHTML = '<option value="">Todos</option>' + this.state.utilizadores.map(u => `<option value="${escapeAttr(u.recursoId || '')}">${escapeHtml(u.nome || u.email)}</option>`).join('');
+    e.fProjGestor.innerHTML = this.opcoesFiltroGestor('Todos', this.meusProjetosEnvolvidos());
     e.fProjGestor.value = valorFiltroGestor;
     const valorFiltroCliente = e.fProjCliente.value;
     const clientesDistintos = [...new Set(Object.values(this.state.projetos).map(p => p.cliente).filter(Boolean))].sort((a, b) => a.localeCompare(b));
