@@ -137,6 +137,7 @@ const Orc = {
   mostrar(o, proposta, novo) {
     this.atual = o; this.proposta = proposta; this.sujo = !!novo; this.areaAtiva = (o.areas[0] || {}).id || null;
     Crm.abrir(`Orçamento v${o.versao}`, '<div id="orcEditor"></div>', true);
+    App._modalAlteracoes = () => this.sujo;     // acrescentar/remover linhas também conta como alteração
     App.els.modal.classList.add('modal-orc');   // o orçamento tem tabelas largas: usa quase todo o ecrã
     this.ligarEventos();
     this.render();

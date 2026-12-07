@@ -11504,9 +11504,9 @@ const App = {
   },
 
   // ---------- Modais ----------
-  // Clicar fora da janela fecha-a, EXCETO se a pessoa já escreveu/alterou alguma coisa (aí pergunta antes, para um clique
-  // enganado não deitar fora o que foi preenchido). "opts.alteracoes": função que diz se há algo por guardar — para janelas
-  // que gravam logo (Formatar) ou que têm um rascunho próprio (Comentários); sem ela, vale qualquer edição feita à mão.
+  // Clicar fora NÃO fecha a janela (um clique enganado deitava fora o sítio onde se estava): fecha-se no ✕, em Cancelar ou ao
+  // gravar. "opts.alteracoes": função que diz se há algo por guardar — para janelas que gravam logo (Formatar) ou que têm um
+  // rascunho próprio (Comentários, Orçamento); sem ela, vale qualquer edição feita à mão.
   abrirModal(titulo, corpoHtml, opts) {
     this._modalSujo = false;
     this._modalAlteracoes = (opts && opts.alteracoes) || null;
@@ -11524,6 +11524,12 @@ const App = {
     this._modalAlteracoes = null;
     this.els.modalBackdrop.classList.remove('aberto');
     if (typeof Crm !== 'undefined' && Crm.aoFecharModal) Crm.aoFecharModal(); // fechar a janela = deixar de navegar (a pilha de "Voltar" esvazia-se)
+  },
+  // O ✕: antes de deitar fora o que está por guardar (a janela que mostra "● Alterações por guardar"), pergunta.
+  pedirFecharModal() {
+    const porGuardar = this._modalAlteracoes ? !!this._modalAlteracoes() : !!this.els.modalCorpo.querySelector('.barra-guardar.form-alterado:not(.sem-estado)');
+    if (porGuardar && !confirm('Tens alterações por guardar nesta janela. Fechar mesmo e perder o que escreveste?')) return;
+    this.fecharModal();
   },
   // ---------- Navegação "Voltar" ----------
   // Atalho na barra de cima: quando se salta de um sítio para o Gantt de um projeto (da ficha de uma conta, de uma
@@ -12897,16 +12903,11 @@ const App = {
       this.renderTabelaRegistos();
     });
 
-    document.getElementById('modalFechar').addEventListener('click', () => this.fecharModal());
+    document.getElementById('modalFechar').addEventListener('click', () => this.pedirFecharModal());
     this.ligarArrastarModal();
     // isTrusted: só conta o que a pessoa escreve/escolhe, não o que o código preenche.
     ['input', 'change'].forEach(tipo => e.modalCorpo.addEventListener(tipo, (ev) => { if (ev.isTrusted) this._modalSujo = true; }));
     this.ligarBarrasDeGravacao();
-    e.modalBackdrop.addEventListener('click', (ev) => {
-      if (ev.target !== e.modalBackdrop) return;
-      if (this.modalTemAlteracoes() && !confirm('Tens alterações por guardar nesta janela. Fechar mesmo e perder o que escreveste?')) return;
-      this.fecharModal();
-    });
     document.getElementById('btnMinhaConta').addEventListener('click', () => this.abrirModalMinhaConta());
     this.els.btnAlternarTema.addEventListener('click', () => this.alternarTema());
     if (this.els.btnNotificacoes) this.els.btnNotificacoes.addEventListener('click', (ev) => { ev.stopPropagation(); this.alternarPainelNotificacoes(); });

@@ -247,7 +247,7 @@ const Crm = {
   aoFecharModal() { this.fecharPorCima(); this.pilha = []; this.vistaAtual = null; },
   corpo() { return App.els.modalCorpo; },
   // Janela aberta POR CIMA da atual, sem a substituir — para criar algo a meio de um formulário sem perder o que lá está
-  // preenchido. Há no máximo uma. Devolve o corpo da janela (a "raiz" do formulário); fecha com ✕, clicando fora ou fecharPorCima().
+  // preenchido. Há no máximo uma. Devolve o corpo da janela (a "raiz" do formulário); fecha com ✕ ou fecharPorCima().
   sobreposta: null,
   abrirPorCima(titulo, html) {
     this.fecharPorCima();
@@ -259,7 +259,7 @@ const Crm = {
     let sujo = false;
     ['input', 'change'].forEach(tipo => fundo.addEventListener(tipo, ev => { if (ev.isTrusted) sujo = true; }));
     fundo.addEventListener('click', ev => {
-      if (ev.target !== fundo && !ev.target.closest('[data-por-cima-fechar]')) return;
+      if (!ev.target.closest('[data-por-cima-fechar]')) return; // clicar fora não fecha
       if (sujo && !confirm('Tens alterações por guardar nesta janela. Fechar mesmo e perder o que escreveste?')) return;
       this.fecharPorCima();
     });
