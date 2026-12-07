@@ -9,11 +9,44 @@ const SugestaoGantt = {
   aberta() { return !!document.getElementById('sgRaiz') && App.els.modalBackdrop.classList.contains('aberto'); },
   nomeDe(id) { const r = App.state.recursos.find(x => x.id === id); return r ? r.nome : '—'; },
 
-  async abrir() {
-    let p = App.projetoAtivo();
+  // Num projeto que já tem Gantt, só se avança depois de escolher expressamente acrescentar-lhe tarefas (ver renderAviso).
+  abrir() {
+    const p = App.projetoAtivo();
     if (!p || !App.possoEditarProjeto(p.id)) return;
-    const estado = this.estado = { projetoId: p.id, passo: 'pedido', orc: null, notaOrc: '', pessoas: [], inicio: '', resposta: this.rascunhos[p.id] || '', tarefas: null };
-    App.abrirModal('Sugerir Gantt', '<div id="sgRaiz"><p class="hint">A ler os dados do projeto…</p></div>', { largo: true, alteracoes: () => !!(estado.resposta.trim() || estado.tarefas) });
+    const estado = this.estado = { projetoId: p.id, passo: 'aviso', orc: null, notaOrc: '', pessoas: [], inicio: '', resposta: this.rascunhos[p.id] || '', tarefas: null };
+    App.abrirModal('Sugerir Gantt', '<div id="sgRaiz"></div>', { largo: true, alteracoes: () => estado.passo !== 'aviso' && !!(estado.resposta.trim() || estado.tarefas) });
+    if (p.tarefas.length) this.renderAviso(p);
+    else this.preparar(estado);
+  },
+  renderAviso(p) {
+    const estado = this.estado, raiz = document.getElementById('sgRaiz');
+    if (!raiz) return;
+    const n = p.tarefas.length;
+    raiz.innerHTML = `
+      <p style="margin-top:0;">O projeto <b>${escapeHtml(App.rotuloProjetoCompleto(p))}</b> <b>já tem um Gantt, com ${n} ${n === 1 ? 'tarefa' : 'tarefas'}</b>.</p>
+      <div class="sg-caixa sg-avisos">
+        <b>"Sugerir Gantt" não substitui nem corrige o que existe: acrescenta outro conjunto de tarefas por baixo.</b>
+        <ul>
+          <li>Se este trabalho já está planeado, fica tudo em duplicado.</li>
+          <li>As horas das tarefas novas somam-se às alocações e à capacidade.</li>
+          <li>O ↶ Desfazer retira-as de uma vez, mas só enquanto não fizeres mais de 5 alterações nem recarregares a página.</li>
+        </ul>
+      </div>
+      <div class="sg-botoes">
+        <button type="button" class="btn btn-primary" id="sgCancelar">Cancelar</button>
+        <button type="button" class="btn" id="sgAcrescentar">Acrescentar ao Gantt existente</button>
+      </div>`;
+    const cancelar = raiz.querySelector('#sgCancelar');
+    cancelar.addEventListener('click', () => { this.estado = null; App.fecharModal(); });
+    raiz.querySelector('#sgAcrescentar').addEventListener('click', () => { if (this.estado === estado) this.preparar(estado); });
+    cancelar.focus(); // um Enter distraído cancela, nunca avança
+  },
+  async preparar(estado) {
+    estado.passo = 'a-ler';
+    const raizAviso = document.getElementById('sgRaiz');
+    if (raizAviso) raizAviso.innerHTML = '<p class="hint">A ler os dados do projeto…</p>';
+    let p = App.state.projetos[estado.projetoId];
+    if (!p) return;
     await App.relerHorasDoOrcamento([p.id]);
     await this.carregarOrcamento(App.state.projetos[estado.projetoId] || p, estado);
     if (this.estado !== estado || !this.aberta()) return;   // a janela foi fechada (ou trocada) entretanto
