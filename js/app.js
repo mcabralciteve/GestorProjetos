@@ -4839,7 +4839,7 @@ const App = {
     // desenho no histórico; fácil de alargar a Diretores mais tarde se fizer falta).
     if (e.tabBtnFinanceiro) e.tabBtnFinanceiro.style.display = this.podeVerFinanceiro() ? '' : 'none';
     if (!this.podeVerFinanceiro() && this.abaAtiva === 'financeiro') this.irParaAba('dashboard');
-    // Previsão (reconhecimento e faturação futuros): mesma restrição do Acompanhamento Financeiro.
+    // Previsão: Administrador, diretores (o seu departamento) e team leaders (as suas áreas) — ver Previsao.ambito.
     if (e.tabBtnPrevisao) e.tabBtnPrevisao.style.display = Previsao.podeVer() ? '' : 'none';
     if (!Previsao.podeVer() && this.abaAtiva === 'previsao') this.irParaAba('dashboard');
     if (e.btnAddFeriado) e.btnAddFeriado.style.display = admin ? '' : 'none';
@@ -4850,7 +4850,10 @@ const App = {
     // gerava confusão — ficam só com o Calendário de Ausências, onde marcam férias, baixas, formação e outras.
     if (e.btnModoAusLista) e.btnModoAusLista.style.display = this.podeVerListaAusencias() ? '' : 'none';
     if (this.abaAtiva === 'ausencias' && this.modoAusencias === 'lista' && !this.podeVerListaAusencias()) this.aplicarModoAusencias();
-    if (e.grupoBtnFaturacao) e.grupoBtnFaturacao.style.display = gestorDeAlgo ? '' : 'none';
+    // O grupo "Financeiro" também aparece a um team leader que não gere projetos: só com a Previsão, sem a Faturação.
+    if (e.grupoBtnFaturacao) e.grupoBtnFaturacao.style.display = (gestorDeAlgo || Previsao.podeVer()) ? '' : 'none';
+    const tabFaturacao = document.querySelector('.tab-btn[data-tab="faturacao"]');
+    if (tabFaturacao) tabFaturacao.style.display = gestorDeAlgo ? '' : 'none';
     if (e.grupoBtnConfiguracoes) e.grupoBtnConfiguracoes.style.display = admin ? '' : 'none';
     // Ativos → Licenças: valores de custo, só Administrador e Diretores (a base de dados aplica a mesma regra — ver supabase/licencas.sql).
     const verLicencas = Licencas.podeVer();
@@ -11486,6 +11489,10 @@ const App = {
     // próprias), senão ficava a saltar logo para o Dashboard sem nunca lá chegar.
     if (grupo === 'equipa' && !this.souGestorDeAlgumProjeto() && !this.souLiderDeAlgumaEquipa()) {
       this.irParaAba('ausencias');
+      return;
+    }
+    if (grupo === 'faturacao' && !this.souGestorDeAlgumProjeto()) {
+      this.irParaAba('previsao');
       return;
     }
     this.irParaAba(this.primeiroTabDoGrupo[grupo]);

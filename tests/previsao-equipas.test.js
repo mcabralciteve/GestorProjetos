@@ -182,3 +182,46 @@ test('avisos: os primeiros nomes à vista e os restantes atrás de "mais N", tod
   assert.match(longa, /^a; b; <a href="#" data-prev-mais>mais 2…<\/a><span hidden>c; d<\/span>$/);
 });
 
+
+// Quem vê o quê: um team leader / diretor só as suas áreas (o Administrador, tudo).
+const comoLiderDe = (...ids) => {
+  const m = montar();
+  m.ctx.App.souAdmin = () => false;
+  m.ctx.App.souLiderDe = id => ids.includes(id);
+  m.ctx.App.souLiderDeAlgumaEquipa = () => ids.length > 0;
+  m.meses = m.PL.mesesHorizonte(HOJE, 4);
+  m.linhas = m.Previsao.calcular(HOJE, m.meses).linhas;
+  return m;
+};
+
+test('âmbito: sem ser administrador, diretor nem team leader não se vê a Previsão', () => {
+  assert.equal(comoLiderDe().Previsao.podeVer(), false);
+  assert.equal(comoLiderDe('RPA').Previsao.podeVer(), true);
+});
+
+test('âmbito: o team leader da RPA vê só a sua parte de um projeto da DCS, sem faturas nem totais do projeto', () => {
+  const { Previsao, linhas } = comoLiderDe('RPA');
+  const f = Previsao.filtrar(linhas);
+  assert.equal(f.length, 1);
+  assert.equal(arred(f[0].rec.porReconhecer), 2000);
+  assert.equal(f[0].fat.total, 0);
+  assert.equal(f[0].partes.map(p => p.equipaId).join(), 'RPA');
+  const texto = Previsao.pressupostos(f[0], 100);
+  assert.match(texto, /Projeto de outra área/);
+  assert.doesNotMatch(texto, /Vendido|DCS/);
+  // mesmo que o filtro peça outra área, não aparece nada
+  Previsao.filtros.equipa = 'DCS';
+  assert.equal(Previsao.filtrar(linhas).length, 0);
+  assert.equal(Previsao.casaEquipa('DCS'), false);
+  assert.equal(Previsao.casaEquipa(''), false);
+});
+
+test('âmbito: o líder da equipa do projeto vê a sua parte e as faturas; quem lidera as duas (diretor) vê o projeto inteiro', () => {
+  const dcs = comoLiderDe('DCS'), f = dcs.Previsao.filtrar(dcs.linhas);
+  assert.equal(arred(f[0].rec.porReconhecer), 8000);
+  assert.equal(f[0].fat.total, 3000);
+  assert.match(dcs.Previsao.pressupostos(f[0], 100), /Vendido/);
+  const dir = comoLiderDe('DCS', 'RPA'), tudo = dir.Previsao.filtrar(dir.linhas);
+  assert.equal(arred(tudo[0].rec.porReconhecer), 10000);
+  assert.equal(tudo[0].fat.total, 3000);
+});

@@ -2,7 +2,7 @@
 // passados (e no atual) e a PREVISÃO dos restantes — contratado (projetos) e, conforme o cenário, oportunidades do CRM ponderadas
 // pela probabilidade da etapa.
 // As contas estão em js/previsao-logica.js (puras, testadas); aqui junta-se o que vem do estado da app e desenha-se.
-// Só o Administrador (cruza valores de venda de toda a empresa, como o Acompanhamento Financeiro).
+// Cruza valores de venda e custos: o Administrador vê tudo; um diretor, o seu departamento; um team leader, as suas áreas (ver ambito).
 const Previsao = {
   MESES: ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'],
   filtros: { tipo: '', dept: '', equipa: '', ano: null, serie: 'rec', cenario: 'pond' },   // ano null = o atual
@@ -13,7 +13,12 @@ const Previsao = {
   avisosAbertos: (() => { try { return localStorage.getItem('prevAvisosAbertos') !== '0'; } catch (e) { return true; } })(),
   ligado: false,
 
-  podeVer() { return App.souAdmin(); },
+  podeVer() { return App.souAdmin() || App.souLiderDeAlgumaEquipa(); },
+  // null = sem restrição (Administrador). Senão, as equipas que a pessoa pode ver (App.souLiderDe junta as do departamento que dirige
+  // às que lidera). O que não tem equipa atribuída só o Administrador vê. Vale para o mapa, os custos, os avisos e o Excel.
+  ambito() { return App.souAdmin() ? null : new Set(App.state.equipas.filter(e => App.souLiderDe(e.id)).map(e => e.id)); },
+  noAmbito(equipaId, ambito) { return !ambito || ambito.has(equipaId || ''); },
+  nomesDoAmbito(ambito) { return App.state.equipas.filter(e => ambito.has(e.id)).map(e => e.nome).sort((a, b) => a.localeCompare(b, 'pt')).join(', '); },
   eur(v) { return (Math.round(v) || 0).toLocaleString('pt-PT') + ' €'; },
   k(v) { return Math.abs(v) < 50 ? '–' : (v / 1000).toLocaleString('pt-PT', { minimumFractionDigits: 1, maximumFractionDigits: 1 }); },
   kk(v) { return (v / 1000).toLocaleString('pt-PT', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' k€'; },
@@ -144,6 +149,7 @@ const Previsao = {
   // Uma equipa (id; '' = sem equipa) passa nos filtros de Direção e Área?
   casaEquipa(equipaId) {
     const f = this.filtros;
+    if (!this.noAmbito(equipaId, this.ambito())) return false;
     if (f.equipa && equipaId !== f.equipa) return false;
     if (!f.dept) return true;
     const e = App.state.equipas.find(x => x.id === equipaId);
@@ -244,8 +250,9 @@ const Previsao = {
     if (!Crm.podeVer()) return Object.assign(vazio, { estado: 'sem-acesso' });
     if (!Crm.carregado) return Object.assign(vazio, { estado: Crm.erroCarga ? 'erro' : 'a-carregar' });
     const L = PrevisaoLogica, S = App.state, total100 = this.filtros.cenario === 'total';
-    const out = vazio;
+    const out = vazio, ambito = this.ambito();
     Crm.d.oportunidades.forEach(op => {
+      if (!this.noAmbito(op.equipa_id, ambito)) return;
       const cat = CrmLogica.categoriaDe(op, Crm.idx.etapa);
       if (cat === 'perdida') return;
       if (cat === 'ganha' && op.projeto_id && S.projetos[op.projeto_id]) return;
@@ -288,10 +295,10 @@ const Previsao = {
   // Filtra por tipo, direção e área. Nas oportunidades vale a equipa da oportunidade. Num projeto contratado, a ÁREA escolhida vê a parte
   // do reconhecimento que as suas pessoas vão produzir (mesmo que o projeto seja de outra equipa) e, se for a equipa do projeto, as faturas.
   filtrar(linhas) {
-    const f = this.filtros;
+    const f = this.filtros, ambito = this.ambito();
     const porTipo = linhas.filter(l => !f.tipo || l.tipo === f.tipo);
-    if (!f.dept && !f.equipa) return porTipo;
-    const casa = (eqId, deptId) => (!f.equipa || eqId === f.equipa) && (!f.dept || deptId === f.dept);
+    if (!f.dept && !f.equipa && !ambito) return porTipo;
+    const casa = (eqId, deptId) => this.noAmbito(eqId, ambito) && (!f.equipa || eqId === f.equipa) && (!f.dept || deptId === f.dept);
     const deptDe = eqId => (App.state.equipas.find(e => e.id === eqId) || {}).departamentoId || '';
     const nomeDe = eqId => (App.state.equipas.find(e => e.id === eqId) || {}).nome || 'Por atribuir';
     const out = [];
@@ -310,7 +317,9 @@ const Previsao = {
         rec: l.rec ? PrevisaoLogica.recDasPartes(l.rec, partes.map(p => p.rec), meses) : l.rec,
         fat: doProjeto ? l.fat : this.semFaturas(meses),
         real: l.real ? { rec: PrevisaoLogica.somar(minhas.map(eq => l.real.recPorEquipa[eq]), meses), fat: doProjeto ? l.real.fat : PrevisaoLogica.vazio(meses), recPorEquipa: l.real.recPorEquipa } : l.real,
-        equipa: equipas.length ? equipas.join(' + ') : l.equipa, parcial: { doProjeto, equipas }
+        equipa: equipas.length ? equipas.join(' + ') : l.equipa, partes: ambito ? partes : l.partes,
+        // Projeto de uma área que a pessoa não vê: mostra-se só a parte das suas pessoas, sem os totais do projeto.
+        parcial: { doProjeto, equipas, semTotais: !!ambito && !this.noAmbito(l.equipaId, ambito) }
       }));
     });
     return out;
@@ -365,7 +374,9 @@ const Previsao = {
     this.mesHoje = hoje.slice(0, 7);
     const ano = this.anoEscolhido(hoje), meses = L.mesesDoAno(ano), nm = meses.length;
     const temPassado = meses[0] <= this.mesHoje, temFuturo = meses[nm - 1] >= this.mesHoje;
-    const { linhas: todas, semDados, porClassificar, custos } = this.calcular(hoje, meses);
+    const { linhas: todas, semDados: semDadosTodos, porClassificar, custos } = this.calcular(hoje, meses);
+    const ambito = this.ambito();
+    const semDados = semDadosTodos.filter(l => this.noAmbito(l.equipaId, ambito));
     const opsTodas = this.oportunidades(hoje, meses);
     this.desenharFiltros(todas.concat(opsTodas.linhas), hoje);
     const linhasC = this.filtrar(todas), linhasO = this.filtrar(opsTodas.linhas);
@@ -413,7 +424,7 @@ const Previsao = {
         ? ` Não há horas em projetos antes de <b>${this.rotuloMes(mes)}/${mes.slice(0, 4)}</b>: até aí o reconhecido pelas horas está a zero, mas o custo da equipa conta.` : '';
       avisos.push(`Os meses já passados mostram o que está <b>registado na app</b> (horas e faturas emitidas): com registos em falta, o reconhecido, a faturação e a margem ficam abaixo do real.${antes}`);
     }
-    if (R.equipa && !(App.state.feriados || []).some(x => String(x.data).startsWith(String(ano)))) avisos.push(`Não há <b>feriados registados em ${ano}</b>: o custo da equipa conta-os como dias úteis. ${this.ligacao('feriados', '', 'Registar feriados')}.`);
+    if (R.equipa && !(App.state.feriados || []).some(x => String(x.data).startsWith(String(ano)))) avisos.push(`Não há <b>feriados registados em ${ano}</b>: o custo da equipa conta-os como dias úteis.${this.podeIr('feriados', '') ? ` ${this.ligacao('feriados', '', 'Registar feriados')}.` : ''}`);
     if (opsTodas.estado === 'a-carregar') avisos.push('A carregar as oportunidades do CRM…');
     if (opsTodas.estado === 'erro') avisos.push(`Não consegui ler o CRM — o mapa mostra só o contratado. ${this.ligacao('crm', '', 'Tentar de novo')}.`);
     if (opsTodas.estado === 'sem-acesso') avisos.push('Sem acesso ao CRM — o mapa mostra só o contratado.');
@@ -425,17 +436,19 @@ const Previsao = {
     if (comOps && opsTodas.planoIncompleto.length) avisos.push(`${opsTodas.planoIncompleto.length} oportunidade(s) com plano de faturação que não soma 100%: ${nomes(opsTodas.planoIncompleto)}.`);
     if (semDados.length) avisos.push(`${semDados.length} projeto(s) sem <b>valor ou horas vendidas</b> não entram no reconhecimento: ${this.listaAviso(semDados.slice().sort((a, b) => a.nome.localeCompare(b.nome, 'pt')).map(l => this.ligacao('valores', l.id, escapeHtml(l.nome))))}. Num I&amp;D financiado, preenche o Valor vendido com o valor do financiamento e as Horas vendidas.`);
     avisos.push(...this.avisosSemHoras(linhasC));
-    const semConclusao = Sync.temDataConclusao === false ? [] : App.concluidosSemData();
+    const semConclusao = Sync.temDataConclusao === false ? [] : App.concluidosSemData().filter(x => this.noAmbito(x.p.equipaId, ambito));
     if (semConclusao.length) avisos.push(`${semConclusao.length} projeto(s) concluído(s) <b>sem data de conclusão</b> — o valor que as horas não cobriram fica por reconhecer até a indicares: ${this.listaAviso(semConclusao.map(x => `${this.ligacao('conclusao', x.p.id, escapeHtml(App.rotuloProjeto(x.p)))} ${this.eur(x.falta)}`))}.`);
     const semCusto = R.equipa ? R.equipa.semCusto : [];
-    if (semCusto.length) avisos.push(`${semCusto.length} pessoa(s) <b>sem preço de custo</b> não contam nos custos: ${this.listaAviso(semCusto.map(id => this.ligacao('pessoa', id, escapeHtml((App.state.recursos.find(r => r.id === id) || {}).nome || '?'))))}. Preenche-o na ficha da pessoa (Configurações → Recursos).`);
+    if (semCusto.length) avisos.push(`${semCusto.length} pessoa(s) <b>sem preço de custo</b> não contam nos custos: ${this.listaAviso(semCusto.map(id => this.ligacao('pessoa', id, escapeHtml((App.state.recursos.find(r => r.id === id) || {}).nome || '?'))))}. ${ambito ? 'Pede ao Administrador que o preencha.' : 'Preenche-o na ficha da pessoa (Configurações → Recursos).'}`);
     if (nAtraso) avisos.push(`${nAtraso} fatura(s) por emitir (${this.kk(emAtraso)}) já passaram da data prevista — contam no mês atual: ${comFaturas('emAtraso')}.`);
     if (semData > 0) avisos.push(`${this.kk(semData)} em faturas por emitir sem data prevista não entram no mapa: ${comFaturas('semData')}.`);
     if (depois > 0) {
       const seguinte = this.anos(hoje).includes(ano + 1) ? ` ${this.ligacao('ano', String(ano + 1), `Ver ${ano + 1}`)}.` : '';
       avisos.push(`${this.kk(depois)} em faturas estão previstas depois de ${ano}: ${comFaturas('depois')}.${seguinte}`);
     }
-    document.getElementById('prevAvisos').innerHTML = this.htmlAvisos(avisos) + this.htmlClassificar(porClassificar);
+    // Classificar projetos altera-os: continua a ser só do Administrador.
+    document.getElementById('prevAvisos').innerHTML = (ambito ? `<p class="prev-sub">A mostrar só as tuas áreas: <b>${escapeHtml(this.nomesDoAmbito(ambito))}</b>.</p>` : '') +
+      this.htmlAvisos(avisos) + (ambito ? '' : this.htmlClassificar(porClassificar));
 
     // gráficos + legenda
     document.getElementById('prevGrafRec').innerHTML = this.barras(recR, recC, recP, meses, P[0], `Reconhecimento por mês em ${ano}`);
@@ -517,7 +530,14 @@ const Previsao = {
 
   // ---------- ligações dos avisos ----------
   // Cada nome de um aviso leva ao sítio onde o assunto se resolve (ver irPara). As oportunidades usam data-prev-op.
-  ligacao(destino, id, html) { return `<a href="#" data-prev-ir="${destino}" data-prev-id="${escapeAttr(id)}">${html}</a>`; },
+  ligacao(destino, id, html) { return this.podeIr(destino, id) ? `<a href="#" data-prev-ir="${destino}" data-prev-id="${escapeAttr(id)}">${html}</a>` : html; },
+  // Só há ligação para onde a pessoa pode ir (feriados e fichas de pessoas são do Administrador).
+  podeIr(destino, id) {
+    if (['ano', 'detalhe', 'crm'].includes(destino) || App.souAdmin()) return true;
+    if (destino === 'gantt') return App.possoVerProjeto(id);
+    if (['valores', 'prazo', 'conclusao', 'fatura'].includes(destino)) return App.possoEditarProjeto(id);
+    return false;
+  },
   // Os primeiros "n" ficam à vista; os restantes aparecem ao carregar em "mais N".
   listaAviso(itens, n) {
     const lim = n || 5, visiveis = itens.slice(0, lim).join('; ');
@@ -582,6 +602,8 @@ const Previsao = {
       if (op) {
         const dataFim = PrevisaoLogica.addMeses(l.inicio, l.duracao - 1);
         pressup = `${escapeHtml(l.etapa)}${l.categoria === 'ganha' ? ' (ganha, sem projeto)' : ''} · valor ${this.eur(l.valor)} × ${Math.round(l.peso * 100)}% = ${this.eur(l.valorPonderado)} · trabalho de ${this.rotuloMes(l.inicio)}/${l.inicio.slice(0, 4)} a ${this.rotuloMes(dataFim)}/${dataFim.slice(0, 4)} (${l.duracao} meses)${!l.duracaoDefinida ? ' — duração por defeito do tipo' : ''}${l.inicioOrigem === 'sem-fecho' ? ' — sem data de fecho: começa no mês seguinte' : ''} · ${l.temPlano ? 'plano de faturação: ' + l.plano.map(p => p.pct + '% (' + PrevisaoLogica.rotuloMarco(p).toLowerCase() + ') em ' + this.rotuloMes(p.mes) + '/' + p.mes.slice(0, 4)).join(', ') : `sem plano de faturação: a faturação acompanha o trabalho, com ${l.atrasoFat} mês(es) de atraso`}. <a href="#" data-prev-op="${escapeAttr(l.id)}">Abrir oportunidade</a>`;
+      } else if (l.parcial && l.parcial.semTotais) {
+        pressup = `Projeto de outra área: só a parte das pessoas de ${l.parcial.equipas.map(escapeHtml).join(' + ')}${l.rec ? ` · por reconhecer ${this.eur(l.rec.porReconhecer)}` : ''}.`;
       } else {
         // Reconhecimento repartido pelas equipas dos consultores (quando há mais do que uma).
         const tot = l.partes ? l.partes.reduce((s, x) => s + x.rec.porReconhecer, 0) : 0;
@@ -624,6 +646,7 @@ const Previsao = {
       const mapa = [
         [`Reconhecimento e faturação — ${ano} (realizado e previsão)`], [`Cenário: ${cenario}`],
         [`Filtros: tipo ${f.tipo || 'todos'} · direção ${f.dept ? nomeDe(S.departamentos, f.dept) : 'todas'} · área ${f.equipa ? nomeDe(S.equipas, f.equipa) : 'todas'}`],
+        ...(this.ambito() ? [[`Âmbito: ${this.nomesDoAmbito(this.ambito())}`]] : []),
         [`Gerado em ${hoje}`], [],
         ['€', ...meses.map(rot), `Total ${ano}`],
         ['RECONHECIMENTO (trabalho feito)'], linhaSerie('Realizado (horas registadas)', recR), linhaSerie('Contratado previsto (backlog)', recC),
@@ -704,8 +727,11 @@ const Previsao = {
     const tipos = [...new Set(todas.map(l => l.tipo))].sort((a, b) => a.localeCompare(b, 'pt'));
     const opt = (valor, rotulo, sel) => `<option value="${escapeAttr(valor)}"${sel ? ' selected' : ''}>${escapeHtml(rotulo)}</option>`;
     document.getElementById('prevTipo').innerHTML = opt('', 'Todos', !f.tipo) + tipos.map(t => opt(t, t, f.tipo === t)).join('');
-    document.getElementById('prevDept').innerHTML = opt('', 'Todas', !f.dept) + [...S.departamentos].sort((a, b) => a.nome.localeCompare(b.nome, 'pt')).map(d => opt(d.id, d.nome, f.dept === d.id)).join('');
-    const equipas = S.equipas.filter(e => !f.dept || e.departamentoId === f.dept).sort((a, b) => a.nome.localeCompare(b.nome, 'pt'));
+    const ambito = this.ambito(), visiveis = S.equipas.filter(e => this.noAmbito(e.id, ambito));
+    const depts = S.departamentos.filter(d => !ambito || visiveis.some(e => e.departamentoId === d.id));
+    if (f.dept && !depts.some(d => d.id === f.dept)) f.dept = '';
+    document.getElementById('prevDept').innerHTML = opt('', 'Todas', !f.dept) + depts.sort((a, b) => a.nome.localeCompare(b.nome, 'pt')).map(d => opt(d.id, d.nome, f.dept === d.id)).join('');
+    const equipas = visiveis.filter(e => !f.dept || e.departamentoId === f.dept).sort((a, b) => a.nome.localeCompare(b.nome, 'pt'));
     if (f.equipa && !equipas.some(e => e.id === f.equipa)) f.equipa = '';
     document.getElementById('prevEquipa').innerHTML = opt('', 'Todas', !f.equipa) + equipas.map(e => opt(e.id, e.nome, f.equipa === e.id)).join('');
     const ano = this.anoEscolhido(hojeISO);
