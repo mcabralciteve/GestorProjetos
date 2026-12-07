@@ -171,6 +171,17 @@ label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--cinz
 .sugestao span{font-size:11px;color:var(--cinza-500);text-align:right;}
 .sugestao:hover,.sugestao.ativa{background:var(--cinza-100);}
 .sugestoes-nota{padding:7px 10px;font-size:12px;color:var(--cinza-500);}
+/* Viaturas: colegas que vão (etiquetas) e filtros do histórico. */
+.pessoas-escolhidas:not(:empty){margin:-2px 0 10px;}
+.chip-pessoa{display:inline-flex;align-items:center;gap:5px;padding-right:4px;}
+.chip-pessoa em{font-weight:400;color:var(--vermelho);}
+.chip-pessoa button{border:0;background:none;cursor:pointer;color:var(--cinza-500);font-size:11px;line-height:1;padding:3px 5px;border-radius:50%;}
+.chip-pessoa button:hover{background:var(--cinza-300);color:var(--cinza-900);}
+.filtros-historico{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-bottom:10px;}
+.filtros-historico select{max-width:260px;}
+.filtro-requisitante{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin:0;padding:2px 10px 8px;border:1px solid var(--cinza-200);border-radius:9px;}
+.filtro-requisitante legend{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--cinza-500);padding:0 4px;}
+.nota-celula{font-size:11px;color:var(--cinza-500);}
 /* Estado das cópias automáticas e botões de download (Configurações → Definições). */
 .backup-estado ul{list-style:none;margin:0 0 10px;padding:0;border:1px solid var(--cinza-200);border-radius:9px;}
 .backup-estado li{display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between;padding:6px 10px;font-size:12px;border-top:1px solid var(--cinza-200);}

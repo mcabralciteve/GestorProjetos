@@ -554,6 +554,8 @@ const App = {
       Reunioes.limpar();
       Licencas.limpar();
       ReservaClientes.limpar();
+      ReservaPessoas.reiniciar();
+      this.filtrosReservas = null;
       this._opcoesComerciais = null;
       OrcprevEstado.limpar();
       this.limparRetornos();
@@ -9108,6 +9110,7 @@ const App = {
       dataPedido: dados.dataPedido, dataInicio: dados.dataInicio, horaInicio: dados.horaInicio,
       dataFim: dados.dataFim, horaFim: dados.horaFim,
       nomeFicheiro: dados.nomeFicheiro || '',
+      participantes: dados.participantes || [],
       criadoEm: new Date().toISOString()
     };
   },
@@ -9169,6 +9172,7 @@ const App = {
     }
     e.formReservaViatura.querySelectorAll('input,select,textarea,button').forEach(c => { c.disabled = semAcesso; });
     if (!e.reservaDataPedido.value) e.reservaDataPedido.value = DateUtil.todayISO();
+    ReservaPessoas.mostrar();
   },
   // Valores sugeridos ao escolher o tipo ou o projeto — sempre editáveis depois:
   //  - Projeto: Gestor = o que consta na base de dados; Empresa = cliente do projeto.
@@ -9222,6 +9226,7 @@ const App = {
     const e = this.els;
     const r = this.state.reservasViatura.find(x => x.id === id);
     if (!r || !this.possoAlterarReservaViatura(r)) return;
+    this.irParaAba('viaturas');
     this.reservaEmAlteracaoId = id;
     e.formReservaViatura.reset();
     e.reservaMsg.textContent = '';
@@ -9236,7 +9241,7 @@ const App = {
     e.reservaLocalidade.value = j.localidade;
     e.reservaJustificacao.value = j.texto;
     e.reservaDistanciaKm.value = j.distanciaKm;
-    e.reservaNumPessoas.value = j.numPessoas;
+    ReservaPessoas.carregar(r.participantes, j.numPessoas);
     e.reservaDataPedido.value = DateUtil.todayISO();
     e.reservaDataInicio.value = r.dataInicio || '';
     e.reservaHoraInicio.value = r.horaInicio || '';
@@ -9252,6 +9257,7 @@ const App = {
     this.reservaEmAlteracaoId = null;
     e.formReservaViatura.reset();
     ReservaClientes.reiniciar();
+    ReservaPessoas.reiniciar();
     e.reservaMsg.textContent = '';
     e.reservaDataPedido.value = DateUtil.todayISO();
     this.renderFormReservaViatura();
@@ -9297,6 +9303,9 @@ const App = {
       hora_fim: e.reservaHoraFim.value
     };
     if (!requisitante) { this.toast('A tua conta ainda não está associada a um consultor.'); return; }
+    const porJuntar = document.getElementById('reservaPessoaProcura').value.trim();
+    if (porJuntar) { this.toast(`«${porJuntar}» não foi adicionado: escolhe a pessoa na lista ou apaga o texto.`); return; }
+    const participantes = ReservaPessoas.escolhidas.filter(p => p.id !== requisitante.id).map(p => ({ id: p.id, nome: p.nome }));
     if (!Number.isFinite(numPessoas) || numPessoas < 1) { this.toast('Indica quantas pessoas vão na viatura (mínimo 1).'); return; }
     if (!tipo) { this.toast('Escolhe a que associar este pedido, em "Associar a".'); return; }
     if (ehProjeto && !projeto) { this.toast('Escolhe o projeto.'); return; }
@@ -9318,7 +9327,7 @@ const App = {
         requisitanteId: requisitante.id, requisitanteNome: requisitante.nome,
         area: dados.area, chefia: dados.chefia, gestor: dados.gestor, justificacao: dados.justificacao,
         dataPedido: dados.data_pedido, dataInicio: dados.data_inicio, horaInicio: dados.hora_inicio,
-        dataFim: dados.data_fim, horaFim: dados.hora_fim, nomeFicheiro
+        dataFim: dados.data_fim, horaFim: dados.hora_fim, nomeFicheiro, participantes
       });
       let opcoesEmail = {};
       if (original) {
@@ -9339,15 +9348,19 @@ const App = {
 
       const feito = original ? 'Pedido alterado. ' : '';
       const emails = this.emailsViaturasConfigurados();
+      const semEmail = ReservaPessoas.emails(participantes, this.state.recursos).semEmail;
+      const emCopia = ReservaPessoas.juntar(participantes.map(p => p.nome).filter(n => !semEmail.includes(n)));
+      const faltaAvisar = semEmail.length ? ` Sem email registado: ${ReservaPessoas.juntar(semEmail)} — avisa à parte.` : '';
       if (emails.length) {
-        this.abrirEmailReservaViatura(dados, nomeFicheiro, emails, opcoesEmail);
-        e.reservaMsg.textContent = `${feito}Excel descarregado (${nomeFicheiro}). A abrir o email — não te esqueças de anexar o ficheiro antes de enviar.`;
+        this.abrirEmailReservaViatura(dados, nomeFicheiro, emails, Object.assign({ participantes }, opcoesEmail));
+        e.reservaMsg.textContent = `${feito}Excel descarregado (${nomeFicheiro}). A abrir o email${emCopia ? `, com ${emCopia} em conhecimento` : ''} — não te esqueças de anexar o ficheiro antes de enviar.${faltaAvisar}`;
       } else {
-        e.reservaMsg.textContent = `${feito}Excel descarregado (${nomeFicheiro}). Não há emails da equipa de viaturas configurados (o Administrador configura em "⚙ Definições") — envia o ficheiro manualmente.`;
+        e.reservaMsg.textContent = `${feito}Excel descarregado (${nomeFicheiro}). Não há emails da equipa de viaturas configurados (o Administrador configura em "⚙ Definições") — envia o ficheiro manualmente${emCopia ? `, com ${emCopia} em conhecimento` : ''}.${faltaAvisar}`;
       }
       e.reservaMsg.style.color = 'var(--verde)';
       e.formReservaViatura.reset();
       ReservaClientes.reiniciar();
+      ReservaPessoas.reiniciar();
       e.reservaDataPedido.value = DateUtil.todayISO();
       this.renderFormReservaViatura();
     } catch (err) {
@@ -9364,8 +9377,12 @@ const App = {
   // pronto" sem precisar de nenhuma extensão de browser nem de automação do lado do servidor.
   // "opts.anterior" = o pedido que este substitui: o email diz que é uma alteração e qual era, para a equipa de viaturas
   // não o contar como uma segunda reserva. "opts.alteradoPor" = quem alterou, se não foi o requisitante.
+  // Quem vai na viatura além do requisitante ("opts.participantes") segue em conhecimento (cc).
   abrirEmailReservaViatura(dados, nomeFicheiro, emails, opts) {
-    const { anterior, alteradoPor } = opts || {};
+    window.location.href = this.urlEmailReservaViatura(dados, nomeFicheiro, emails, opts);
+  },
+  urlEmailReservaViatura(dados, nomeFicheiro, emails, opts) {
+    const { anterior, alteradoPor, participantes } = opts || {};
     const dia = iso => DateUtil.formatShort(DateUtil.parseISO(iso));
     const assunto = `${anterior ? 'ALTERAÇÃO — ' : ''}Reserva de Viatura — ${dados.projeto} — ${dia(dados.data_inicio)}`;
     const corpo = [
@@ -9377,18 +9394,20 @@ const App = {
       ] : ['Pedido de reserva de viatura:', '']),
       `Projeto/Atividade: ${dados.projeto}`,
       `Requisitante: ${dados.requisitante}`,
+      ...(participantes && participantes.length ? [`Também vão: ${participantes.map(p => p.nome).join(', ')}`] : []),
       `De: ${DateUtil.formatShort(DateUtil.parseISO(dados.data_inicio))} ${dados.hora_inicio}`,
       `Até: ${DateUtil.formatShort(DateUtil.parseISO(dados.data_fim))} ${dados.hora_fim}`,
       `Justificação: ${dados.justificacao}`, '',
       `⚠ Anexa o ficheiro "${nomeFicheiro}" (acabou de ser descarregado) antes de enviares este email.`
     ].join('\n');
-    window.location.href = `mailto:${emails.join(',')}?subject=${encodeURIComponent(assunto)}&body=${encodeURIComponent(corpo)}`;
+    const copia = ReservaPessoas.emails(participantes, this.state.recursos).emails.filter(x => !emails.includes(x))
+      .map(x => encodeURIComponent(x).replace(/%40/g, '@'));
+    return `mailto:${emails.join(',')}?${copia.length ? `cc=${copia.join(',')}&` : ''}subject=${encodeURIComponent(assunto)}&body=${encodeURIComponent(corpo)}`;
   },
-  // Posso ver este pedido de reserva? Admin vê tudo. Depois, três canais independentes: (1) fui eu
-  // que pedi; (2) sou team leader da equipa do requisitante — vejo a minha equipa em qualquer
-  // projeto; (3) sou gestor do projeto associado ao pedido — vejo só os pedidos DESSE projeto, não
-  // de projetos alheios, mesmo que o requisitante também trabalhe noutros que eu não giro.
-  possoVerReservaViatura(reserva) {
+  // Posso alterar este pedido? Admin todos. Depois, três canais independentes: (1) fui eu que pedi; (2) sou team leader da
+  // equipa do requisitante — a minha equipa em qualquer projeto; (3) sou gestor do projeto associado ao pedido — só os
+  // pedidos DESSE projeto, mesmo que o requisitante também trabalhe noutros que eu não giro.
+  possoAlterarReservaViatura(reserva) {
     if (this.souAdmin()) return true;
     const meuRecursoId = this.perfilAtual()?.recursoId;
     if (meuRecursoId && reserva.requisitanteId === meuRecursoId) return true;
@@ -9397,46 +9416,100 @@ const App = {
     if (reserva.projetoId && this.souGestorDe(reserva.projetoId)) return true;
     return false;
   },
-  // Quem vê um pedido pode alterá-lo e voltar a enviá-lo (os próprios; os da equipa; os dos projetos que gere; o
-  // Administrador, todos). Eliminar continua a ser só do Administrador.
-  possoAlterarReservaViatura(reserva) {
-    return this.possoVerReservaViatura(reserva);
+  // Vejo os que posso alterar e aqueles em que vou na viatura (esses só para consulta).
+  possoVerReservaViatura(reserva) {
+    if (this.possoAlterarReservaViatura(reserva)) return true;
+    const meuRecursoId = this.perfilAtual()?.recursoId;
+    return !!meuRecursoId && (reserva.participantes || []).some(p => p.id === meuRecursoId);
   },
+  // ---------- Histórico de pedidos ----------
+  filtrosReservas: null, // ver js/reserva-historico.js
   renderTabelaReservasViatura() {
     const e = this.els;
     if (!e.corpoTabelaReservasViatura) return;
     const admin = this.souAdmin();
-    const lista = this.aplicarOrdenacaoTabela('tabelaReservasViatura', this.state.reservasViatura.filter(r => this.possoVerReservaViatura(r)), (r, campo) => {
+    const ctx = {
+      projetos: this.state.projetos, recursos: this.state.recursos, equipas: this.state.equipas,
+      decompor: j => ReservaViatura.decomporJustificacao(j), rotuloProjeto: p => this.rotuloProjetoCompleto(p)
+    };
+    const todas = this.state.reservasViatura.filter(r => this.possoVerReservaViatura(r)).map(r => ReservaHistorico.linha(r, ctx));
+    const opcoes = ReservaHistorico.opcoes(todas, this.filtrosReservas || ReservaHistorico.vazios(), { departamentos: this.state.departamentos, equipas: this.state.equipas });
+    this.filtrosReservas = opcoes.filtros;
+    this.renderFiltrosReservas(opcoes);
+    const lista = this.aplicarOrdenacaoTabela('tabelaReservasViatura', ReservaHistorico.filtrar(todas, opcoes.filtros), (l, campo) => {
+      const r = l.r;
       switch (campo) {
         case 'dataPedido': return r.dataPedido || '';
         case 'requisitante': return (r.requisitanteNome || '').toLowerCase();
-        case 'projeto': return (r.projetoNome || '').toLowerCase();
+        case 'cliente': return l.empresa.toLowerCase();
+        case 'projeto': return l.projetoRotulo.toLowerCase();
         case 'inicio': return `${r.dataInicio || ''} ${r.horaInicio || ''}`;
         case 'fim': return `${r.dataFim || ''} ${r.horaFim || ''}`;
         case 'justificacao': return (r.justificacao || '').toLowerCase();
         default: return r.criadoEm || '';
       }
     });
+    const contagem = document.getElementById('reservasContagem');
+    if (contagem) {
+      const pedidos = n => n === 1 ? '1 pedido' : `${n} pedidos`;
+      contagem.textContent = !todas.length ? '' : lista.length === todas.length ? pedidos(todas.length) : `${lista.length} de ${pedidos(todas.length)}`;
+    }
     e.corpoTabelaReservasViatura.innerHTML = '';
     if (!lista.length) {
-      e.corpoTabelaReservasViatura.innerHTML = `<tr class="empty-row"><td colspan="7" style="text-align:center;color:var(--cinza-500);padding:20px">Ainda não há pedidos de reserva de viatura.</td></tr>`;
+      e.corpoTabelaReservasViatura.innerHTML = `<tr class="empty-row"><td colspan="8" style="text-align:center;color:var(--cinza-500);padding:20px">${todas.length ? 'Nenhum pedido com estes filtros.' : 'Ainda não há pedidos de reserva de viatura.'}</td></tr>`;
       return;
     }
-    lista.forEach(r => {
+    const dia = iso => escapeHtml(DateUtil.formatShort(DateUtil.parseISO(iso)));
+    lista.forEach(l => {
+      const r = l.r, alterar = this.possoAlterarReservaViatura(r);
+      const vao = (r.participantes || []).map(p => p.nome);
       const tr = document.createElement('tr');
       tr.innerHTML = `
-        <td>${escapeHtml(DateUtil.formatShort(DateUtil.parseISO(r.dataPedido)))}</td>
-        <td>${escapeHtml(r.requisitanteNome)}</td>
-        <td>${escapeHtml(r.projetoNome)}</td>
-        <td>${escapeHtml(DateUtil.formatShort(DateUtil.parseISO(r.dataInicio)))} ${escapeHtml(r.horaInicio)}</td>
-        <td>${escapeHtml(DateUtil.formatShort(DateUtil.parseISO(r.dataFim)))} ${escapeHtml(r.horaFim)}</td>
+        <td>${dia(r.dataPedido)}</td>
+        <td>${escapeHtml(r.requisitanteNome)}${vao.length ? `<div class="nota-celula">com ${escapeHtml(ReservaPessoas.juntar(vao))}</div>` : ''}</td>
+        <td>${escapeHtml(l.empresa || '—')}${l.localidade ? `<div class="nota-celula">${escapeHtml(l.localidade)}</div>` : ''}</td>
+        <td>${escapeHtml(l.projetoRotulo)}</td>
+        <td>${dia(r.dataInicio)} ${escapeHtml(r.horaInicio)}</td>
+        <td>${dia(r.dataFim)} ${escapeHtml(r.horaFim)}</td>
         <td>${escapeHtml(r.justificacao)}</td>
-        <td class="col-acoes">${this.possoAlterarReservaViatura(r) ? '<button type="button" class="btn-icon" data-reserva="alterar" title="Alterar e voltar a enviar" aria-label="Alterar e voltar a enviar">✏️</button>' : ''}${admin ? '<button type="button" class="btn-icon" data-reserva="eliminar" title="Eliminar" aria-label="Eliminar">🗑</button>' : ''}</td>`;
+        <td class="col-acoes">${alterar ? '<button type="button" class="btn-icon" data-reserva="alterar" title="Alterar e voltar a enviar" aria-label="Alterar e voltar a enviar">✏️</button>' : ''}${admin ? '<button type="button" class="btn-icon" data-reserva="eliminar" title="Eliminar" aria-label="Eliminar">🗑</button>' : ''}</td>`;
       if (r.id === this.reservaEmAlteracaoId) tr.classList.add('linha-em-alteracao');
       const bAlterar = tr.querySelector('[data-reserva="alterar"]'), bEliminar = tr.querySelector('[data-reserva="eliminar"]');
       if (bAlterar) bAlterar.addEventListener('click', () => this.alterarReservaViatura(r.id));
       if (bEliminar) bEliminar.addEventListener('click', () => this.eliminarReservaViatura(r.id));
       e.corpoTabelaReservasViatura.appendChild(tr);
+    });
+  },
+  renderFiltrosReservas(opcoes) {
+    const caixa = document.getElementById('filtrosReservas');
+    if (!caixa) return;
+    const todos = { cliente: 'Todos', projeto: 'Todos', departamento: 'Todos', equipa: 'Todas', requisitante: 'Todas' };
+    caixa.querySelectorAll('[data-filtro]').forEach(c => {
+      const campo = c.dataset.filtro;
+      if (c.tagName === 'SELECT') {
+        c.innerHTML = `<option value="">${todos[campo]}</option>` +
+          opcoes[campo].map(o => `<option value="${escapeAttr(o.valor)}">${escapeHtml(o.rotulo)}</option>`).join('');
+      }
+      if (c.value !== opcoes.filtros[campo]) c.value = opcoes.filtros[campo]; // sem mexer numa data a meio de escrever
+    });
+    document.getElementById('btnLimparFiltrosReservas').disabled = !ReservaHistorico.temFiltros(opcoes.filtros);
+  },
+  ligarHistoricoReservas() {
+    const caixa = document.getElementById('filtrosReservas');
+    if (!caixa) return;
+    caixa.addEventListener('change', ev => {
+      const c = ev.target.closest('[data-filtro]');
+      if (!c) return;
+      this.filtrosReservas = Object.assign(this.filtrosReservas || ReservaHistorico.vazios(), { [c.dataset.filtro]: c.value });
+      this.renderTabelaReservasViatura();
+    });
+    document.getElementById('btnLimparFiltrosReservas').addEventListener('click', () => {
+      this.filtrosReservas = null;
+      this.renderTabelaReservasViatura();
+    });
+    document.getElementById('btnNovoPedidoViatura').addEventListener('click', () => {
+      if (this.reservaEmAlteracaoId) this.cancelarAlteracaoReserva();
+      this.irParaAba('viaturas');
     });
   },
   eliminarReservaViatura(id) {
@@ -11366,7 +11439,7 @@ const App = {
   },
 
   // ---------- Abas ----------
-  gruposAbas: { dashboard: 'inicio', reunioes: 'planeamento', crmDashboard: 'comercial', crmOportunidades: 'comercial', crmContas: 'comercial', crmContactos: 'comercial', crmPropostas: 'comercial', crmFollowups: 'comercial', crmFunil: 'configuracoes', gantt: 'planeamento', projetos: 'planeamento', portefolio: 'planeamento', acompanhamento: 'planeamento', alocacoes: 'equipa', capacidade: 'equipa', feriados: 'equipa', ausencias: 'equipa', dia: 'horas', registo: 'horas', analise: 'horas', orcprevEstado: 'horas', faturacao: 'faturacao', financeiro: 'faturacao', previsao: 'faturacao', viaturas: 'viaturas', licencas: 'ativos', recursos: 'configuracoes', tiposTrabalho: 'configuracoes', orcprev: 'configuracoes', definicoes: 'configuracoes' },
+  gruposAbas: { dashboard: 'inicio', reunioes: 'planeamento', crmDashboard: 'comercial', crmOportunidades: 'comercial', crmContas: 'comercial', crmContactos: 'comercial', crmPropostas: 'comercial', crmFollowups: 'comercial', crmFunil: 'configuracoes', gantt: 'planeamento', projetos: 'planeamento', portefolio: 'planeamento', acompanhamento: 'planeamento', alocacoes: 'equipa', capacidade: 'equipa', feriados: 'equipa', ausencias: 'equipa', dia: 'horas', registo: 'horas', analise: 'horas', orcprevEstado: 'horas', faturacao: 'faturacao', financeiro: 'faturacao', previsao: 'faturacao', viaturas: 'viaturas', viaturasHistorico: 'viaturas', licencas: 'ativos', recursos: 'configuracoes', tiposTrabalho: 'configuracoes', orcprev: 'configuracoes', definicoes: 'configuracoes' },
   primeiroTabDoGrupo: { inicio: 'dashboard', comercial: 'crmDashboard', planeamento: 'gantt', equipa: 'alocacoes', horas: 'dia', faturacao: 'faturacao', viaturas: 'viaturas', ativos: 'licencas', configuracoes: 'recursos' },
   // "Reuniões" aparece nos submenus de Comercial e de Planeamento (é o mesmo ecrã): fica no grupo de onde se veio, ou no último usado.
   ultimoGrupoReunioes: 'planeamento',
@@ -12723,6 +12796,8 @@ const App = {
     const bCancelarAlteracao = document.getElementById('btnCancelarAlteracaoReserva');
     if (bCancelarAlteracao) bCancelarAlteracao.addEventListener('click', () => this.cancelarAlteracaoReserva());
     ReservaClientes.ligar();
+    ReservaPessoas.ligar();
+    this.ligarHistoricoReservas();
     if (e.reservaProjeto) e.reservaProjeto.addEventListener('change', () => this.preencherAutomaticosReserva());
     if (e.reservaTipoAssociacao) e.reservaTipoAssociacao.addEventListener('change', () => { this.renderFormReservaViatura(); this.preencherAutomaticosReserva(); });
     if (e.btnGuardarDefinicoes) e.btnGuardarDefinicoes.addEventListener('click', () => this.guardarDefinicoes());

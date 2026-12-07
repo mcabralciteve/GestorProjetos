@@ -132,7 +132,8 @@ const Sync = {
       requisitante_id: r.requisitanteId || null, requisitante_nome: r.requisitanteNome,
       area: r.area, chefia: r.chefia || '', gestor: r.gestor || '', justificacao: r.justificacao,
       data_pedido: r.dataPedido, data_inicio: r.dataInicio, hora_inicio: r.horaInicio,
-      data_fim: r.dataFim, hora_fim: r.horaFim, nome_ficheiro: r.nomeFicheiro, criado_em: r.criadoEm
+      data_fim: r.dataFim, hora_fim: r.horaFim, nome_ficheiro: r.nomeFicheiro, criado_em: r.criadoEm,
+      participantes: r.participantes || []
     });
     const novos = listaDepois.filter(r => !idsAntes.has(r.id));
     if (novos.length) {
@@ -454,7 +455,8 @@ const Sync = {
       requisitanteId: r.requisitante_id, requisitanteNome: r.requisitante_nome,
       area: r.area, chefia: r.chefia || '', gestor: r.gestor || '', justificacao: r.justificacao,
       dataPedido: r.data_pedido, dataInicio: r.data_inicio, horaInicio: r.hora_inicio,
-      dataFim: r.data_fim, horaFim: r.hora_fim, nomeFicheiro: r.nome_ficheiro, criadoEm: r.criado_em
+      dataFim: r.data_fim, horaFim: r.hora_fim, nomeFicheiro: r.nome_ficheiro, criadoEm: r.criado_em,
+      participantes: r.participantes || []
     }));
     const configuracoes = {
       emailViaturas1: cfg.data ? (cfg.data.email_viaturas_1 || '') : '',
