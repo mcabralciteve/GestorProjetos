@@ -1,7 +1,7 @@
 // Envio de uma proposta ao cliente: (1) email com a proposta em anexo, pela caixa do sistema (com o responsável em cópia e
 // como "responder para"); (2) cópia dos ficheiros para a pasta da proposta no SharePoint, criando-a se for preciso
 // (<pasta CLIENTES>/<cliente>/<proposta>, com o orçamento interno na subpasta "Interno"). Chamada pela app, autenticada com a
-// sessão da pessoa — só quem tem acesso ao CRM (crm_tem_acesso) pode enviar. O email e o SharePoint são independentes: se o
+// sessão da pessoa — só quem pode editar o CRM (crm_pode_editar) pode enviar. O email e o SharePoint são independentes: se o
 // SharePoint falhar (ex.: permissão por conceder), o email já foi e a resposta diz o que correu mal para a app avisar.
 // Variáveis: as do lembrete-horas (MS_TENANT_ID, MS_CLIENT_ID, MS_CLIENT_SECRET, MS_SENDER_EMAIL) + as do Supabase (automáticas).
 import { createClient } from 'npm:@supabase/supabase-js@2';
@@ -38,7 +38,7 @@ Deno.serve(async (req) => {
   const userDb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, { auth: { persistSession: false }, global: { headers: { Authorization: auth } } });
   const { data: u } = await userDb.auth.getUser();
   if (!u?.user) return resposta({ erro: 'Sessão inválida — volta a entrar na app.' }, 401);
-  const { data: acesso } = await userDb.rpc('crm_tem_acesso');
+  const { data: acesso } = await userDb.rpc('crm_pode_editar');
   if (acesso !== true) return resposta({ erro: 'Sem permissão para enviar propostas.' }, 403);
 
   let pedido: PedidoEnvio & { verificar?: boolean };

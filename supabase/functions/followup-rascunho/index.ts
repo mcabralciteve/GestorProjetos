@@ -1,6 +1,6 @@
 // Rascunho de um email de follow-up ao cliente, escrito pelo Claude a partir do CRM. NÃO envia nada: devolve o texto
 // para a pessoa rever na app (copiar, abrir no email, ou registar o envio). Chamada pela app, autenticada com a sessão
-// da pessoa — só quem tem acesso ao CRM (crm_tem_acesso) pode pedir. Os dados são lidos COM a sessão da pessoa (RLS),
+// da pessoa — só quem pode editar o CRM (crm_pode_editar) pode pedir. Os dados são lidos COM a sessão da pessoa (RLS),
 // por isso nunca se usa mais do que ela própria vê.
 // Variáveis: ANTHROPIC_API_KEY (obrigatória); ANTHROPIC_MODEL (opcional, por omissão claude-opus-5-5); as do Supabase são automáticas.
 import { createClient } from 'npm:@supabase/supabase-js@2';
@@ -28,7 +28,7 @@ Deno.serve(async (req) => {
   const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, { auth: { persistSession: false }, global: { headers: { Authorization: auth } } });
   const { data: u } = await db.auth.getUser();
   if (!u?.user) return resposta({ erro: 'Sessão inválida — volta a entrar na app.' }, 401);
-  const { data: acesso } = await db.rpc('crm_tem_acesso');
+  const { data: acesso } = await db.rpc('crm_pode_editar');
   if (acesso !== true) return resposta({ erro: 'Sem permissão para usar o CRM.' }, 403);
 
   let pedido: { tarefa_id?: string; para_email?: string; indicacoes?: string };

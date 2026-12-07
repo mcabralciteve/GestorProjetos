@@ -265,12 +265,30 @@ test('acesso ao CRM: admin, cargo (diretor/líder) ou atribuído; a marca só ac
   };
   const a = id => P.acessoCrm(e.recursos.find(r => r.id === id), e);
   assert.deepEqual(['adm', 'dir', 'lid', 'com', 'con', 'pro'].map(a), ['admin', 'cargo', 'cargo', 'atribuido', null, 'admin']);
-  assert.equal(P.rotuloAcessoCrm(e.recursos[3], e), 'Sim (atribuído)');
-  assert.equal(P.rotuloAcessoCrm(e.recursos[4], e), 'Não');
+  assert.equal(P.rotuloAcessoCrm(e.recursos[3], e), 'Editar (atribuído)');
+  assert.equal(P.rotuloAcessoCrm(e.recursos[4], e), 'Sem acesso');
   // lista de responsáveis: só com conta, ativos e com acesso; ordem alfabética
   const nomes = m => P.responsaveisCrm(e, HOJE, m).map(r => r.nome);
   assert.deepEqual(nomes(), ['Admin', 'Comercial', 'Diretor', 'Líder', 'Promovido']);
   // quem já é o responsável escolhido fica na lista, mesmo sem acesso ou inativo
   assert.deepEqual(nomes('con'), ['Admin', 'Comercial', 'Consultor', 'Diretor', 'Líder', 'Promovido']);
   assert.deepEqual(nomes(['sai', null]), ['Admin', 'Comercial', 'Diretor', 'Líder', 'Promovido', 'Saiu']);
+});
+
+test('CRM "Só ver": vale para cargo e atribuído, nunca para o Administrador; quem só vê não pode ser responsável', () => {
+  const e = {
+    recursos: [
+      { id: 'adm', nome: 'Admin', authUserId: 'u1', acesso: 'admin', crmSoVer: true },
+      { id: 'lid', nome: 'Líder', authUserId: 'u2', acesso: 'user', crmSoVer: true },
+      { id: 'ver', nome: 'Vê', authUserId: 'u3', acesso: 'user', crmAcesso: true, crmSoVer: true },
+      { id: 'edi', nome: 'Edita', authUserId: 'u4', acesso: 'user', crmAcesso: true },
+      { id: 'fora', nome: 'Fora', authUserId: 'u5', acesso: 'user', crmSoVer: true }
+    ],
+    utilizadores: [], departamentos: [], equipas: [{ id: 'e', liderId: 'lid' }]
+  };
+  assert.deepEqual(e.recursos.map(r => P.nivelCrm(r, e)), ['editar', 'ver', 'ver', 'editar', null]);
+  assert.deepEqual(e.recursos.map(r => P.rotuloAcessoCrm(r, e)), ['Editar (Administrador)', 'Só ver (por cargo)', 'Só ver (atribuído)', 'Editar (atribuído)', 'Sem acesso']);
+  assert.deepEqual(P.responsaveisCrm(e, HOJE).map(r => r.nome), ['Admin', 'Edita']);
+  // uma escolha já gravada não desaparece da lista
+  assert.deepEqual(P.responsaveisCrm(e, HOJE, 'ver').map(r => r.nome), ['Admin', 'Edita', 'Vê']);
 });

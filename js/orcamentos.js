@@ -200,7 +200,7 @@ const Orc = {
   render() {
     const o = this.atual, el = document.getElementById('orcEditor');
     if (!o || !el) return;
-    const editavel = OrcLogica.editavel(o), E = OrcLogica;
+    const editavel = OrcLogica.editavel(o) && Crm.podeEditar(), E = OrcLogica;
     const { op, conta } = this.contexto();
     const area = o.areas.find(a => a.id === this.areaAtiva) || o.areas[0];
     if (area) this.areaAtiva = area.id;
@@ -216,7 +216,7 @@ const Orc = {
         <label>Validade da proposta (dias) <input type="number" min="1" data-orc="cab|validade_dias" value="${escapeAttr(o.validade_dias)}"${editavel ? '' : ' disabled'}></label>
       </div>
       <p style="margin:6px 0;"><span class="crm-estado orc-estado-${o.estado}">${E.ESTADOS[o.estado]}</span>
-        ${editavel ? '' : '<span class="hint">Registo fechado — para alterar, cria uma nova versão.</span>'}</p>
+        ${editavel || !Crm.podeEditar() ? '' : '<span class="hint">Registo fechado — para alterar, cria uma nova versão.</span>'}</p>
       <div class="orc-abas">${o.areas.map(a => `<button type="button" class="chip-projeto${a.id === this.areaAtiva ? ' ativo' : ''}" data-orc-acao="aba|${a.id}">${escapeHtml(a.nome || 'Área')}</button>`).join('')}
         ${editavel ? `<select data-orc="nova-area"><option value="">+ Acrescentar área…</option>${livres.map(e => `<option value="${escapeAttr(e.id)}">${escapeHtml(e.nome)}</option>`).join('')}</select>` : ''}</div>
       <div class="orc-corpo">

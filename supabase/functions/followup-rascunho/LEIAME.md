@@ -14,7 +14,7 @@ Na janela do rascunho:
 Só o necessário para escrever: nome e setor da conta; título, descrição e etapa da oportunidade; referência, estado, datas de envio e de validade
 das propostas (sem valores); os 5 últimos contactos registados (tipo, data e resumo); nome e cargo do destinatário; nome de quem pede. **Não vai**
 NIF, morada, telefones, emails, valores nem anexos. Os dados são lidos com a **sessão da própria pessoa** (RLS): nunca se vê mais do que ela já vê.
-Só quem tem acesso ao CRM (`crm_tem_acesso()`) pode usar.
+Só quem pode editar o CRM (`crm_pode_editar()`) pode usar.
 
 ## Instalação (uma vez)
 1. **Chave da API** — em console.anthropic.com cria uma chave (de preferência numa *workspace* só para o Gestor, com limite de gasto mensal) e guarda-a

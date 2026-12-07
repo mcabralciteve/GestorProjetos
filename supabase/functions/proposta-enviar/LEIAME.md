@@ -9,7 +9,7 @@ anexos) e chama esta função, que:
    interno (margens) na subpasta `Interno`. Devolve o link da pasta, que a app regista no campo "Documento" da proposta.
 
 O email e o SharePoint são independentes: se o SharePoint falhar (por exemplo, falta a permissão abaixo), o email já foi e a app mostra o
-aviso. Só quem tem acesso ao CRM (`crm_tem_acesso()`) pode chamar a função (a sessão da pessoa é validada aqui).
+aviso. Só quem pode editar o CRM (`crm_pode_editar()`) pode chamar a função (a sessão da pessoa é validada aqui).
 
 ## Instalação
 

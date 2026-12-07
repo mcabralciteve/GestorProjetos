@@ -745,7 +745,7 @@ const App = {
       if (eq.liderId === undefined) eq.liderId = null;
       if (eq.departamentoId === undefined) eq.departamentoId = null;
     });
-    this.state.recursos.forEach(r => { if (r.equipaId === undefined) r.equipaId = null; if (r.email === undefined) r.email = ''; if (r.pilotoLembretes === undefined) r.pilotoLembretes = false; if (r.ativo === undefined) r.ativo = true; if (r.dataSaida === undefined) r.dataSaida = null; if (r.crmAcesso === undefined) r.crmAcesso = false; });
+    this.state.recursos.forEach(r => { if (r.equipaId === undefined) r.equipaId = null; if (r.email === undefined) r.email = ''; if (r.pilotoLembretes === undefined) r.pilotoLembretes = false; if (r.ativo === undefined) r.ativo = true; if (r.dataSaida === undefined) r.dataSaida = null; if (r.crmAcesso === undefined) r.crmAcesso = false; if (r.crmSoVer === undefined) r.crmSoVer = false; });
     if (!this.state.registos) this.state.registos = [];
     this.state.registos.forEach(r => {
       if (r.tipoTrabalhoId === undefined) r.tipoTrabalhoId = null;
@@ -2675,10 +2675,13 @@ const App = {
     const r = existente || Object.assign(this.novoRecursoObj('', '', 0, 0, null, ''), { nome: '' }); // novoRecursoObj poria 'Recurso' num nome vazio e saltava a validação
     const perfil = existente ? this.state.utilizadores.find(u => u.recursoId === r.id) : null;
     const opcoesEquipas = '<option value="">Sem equipa</option>' + this.state.equipas.map(eq => `<option value="${escapeAttr(eq.id)}">${escapeHtml(eq.nome)}</option>`).join('');
-    // Acesso ao CRM: só se edita aqui para quem ainda não tem acesso pelo cargo (admin/diretor/líder), e só o Administrador.
-    const crmPorCargo = !!existente && ['admin', 'cargo'].includes(PessoasLogica.acessoCrm(r, this.state));
-    const crmEditavel = !!existente && this.souAdmin() && !crmPorCargo;
+    // Nível no CRM (só o Administrador o muda). Quem é diretor ou líder tem sempre acesso: escolhe-se só entre ver e editar.
+    const crmVia = existente ? PessoasLogica.acessoCrm(r, this.state) : null;
+    const crmEditavel = !!existente && this.souAdmin() && crmVia !== 'admin';
+    const crmNivel = (existente && PessoasLogica.nivelCrm(r, this.state)) || 'nao';
     const semSqlCrm = typeof Sync !== 'undefined' && Sync.temCrmAcesso === false;
+    const opcoesCrm = (crmVia === 'cargo' ? [] : [['nao', 'Sem acesso']]).concat([['ver', 'Só ver — consulta, não altera'], ['editar', 'Editar']])
+      .map(([v, t]) => `<option value="${v}"${v === crmNivel ? ' selected' : ''}>${t}</option>`).join('');
     const html = `
       <label><span class="rotulo-campo"><span class="obrig">*</span> Nome</span>
         <input type="text" id="pessoaNome" value="${escapeAttr(r.nome)}" autocomplete="off" spellcheck="false">
@@ -2700,10 +2703,9 @@ const App = {
         <input type="checkbox" id="pessoaPiloto" ${r.pilotoLembretes ? 'checked' : ''}>
         <span>Recebe os lembretes automáticos por email <span class="hint">(enquanto o Modo piloto estiver ligado em Configurações → Definições)</span></span>
       </label>
-      ${crmPorCargo ? '<p class="hint" style="margin:0;">✔ Acesso ao CRM: já tem pelo cargo.</p>' : ''}
-      ${crmEditavel ? `<label style="flex-direction:row;align-items:center;gap:8px;">
-        <input type="checkbox" id="pessoaCrm" ${r.crmAcesso ? 'checked' : ''} ${semSqlCrm ? 'disabled' : ''}>
-        <span>Acesso ao módulo Comercial (CRM) <span class="hint">${semSqlCrm ? '— corre primeiro supabase/crm_acesso_pessoas.sql no Supabase' : '— e pode ser responsável por oportunidades, contas e tarefas'}</span></span>
+      ${crmVia === 'admin' ? '<p class="hint" style="margin:0;">✔ Comercial (CRM): como Administrador, vê e edita.</p>' : ''}
+      ${crmEditavel ? `<label><span class="rotulo-campo">Comercial (CRM) <span class="nota">${semSqlCrm ? '— corre primeiro supabase/crm_acesso_pessoas.sql no Supabase' : (crmVia === 'cargo' ? '— tem acesso pelo cargo' : '— só quem edita pode ser responsável por oportunidades, contas e tarefas')}</span></span>
+        <select id="pessoaCrm"${semSqlCrm ? ' disabled' : ''}>${opcoesCrm}</select>
       </label>` : ''}
       ${novo ? '<p class="hint" style="margin:0;">O acesso ao CRM e à plataforma definem-se depois de a pessoa existir (o acesso à plataforma, só quando criar conta).</p>' : ''}
       <div class="barra-guardar">
@@ -2759,9 +2761,11 @@ const App = {
           catch (err) { erros.push('acesso: ' + err.message); }
         }
       }
-      const chkCrm = q('#pessoaCrm');
-      if (chkCrm && !chkCrm.disabled && chkCrm.checked !== !!r.crmAcesso) {
-        try { await Sync.definirAcessoCrm(r.id, chkCrm.checked); r.crmAcesso = chkCrm.checked; }
+      const selCrm = q('#pessoaCrm');
+      if (selCrm && !selCrm.disabled && selCrm.value !== crmNivel) {
+        // Pelo cargo o acesso já existe: não se mexe na marca de acesso atribuído, só no "Só ver".
+        const acesso = crmVia === 'cargo' ? !!r.crmAcesso : selCrm.value !== 'nao', soVer = selCrm.value === 'ver';
+        try { await Sync.definirAcessoCrm(r.id, acesso, soVer); r.crmAcesso = acesso; r.crmSoVer = soVer; }
         catch (err) { erros.push('CRM: ' + err.message); }
       }
       this.fecharModal();
@@ -5985,16 +5989,7 @@ const App = {
   // schema); aqui só resta, para quem já tem conta, ajustar o papel de acesso (Administrador vs
   // Utilizador). Quem ainda não criou conta aparece como "Sem conta" — continua a poder ser usado
   // em tarefas/capacidade normalmente, só não pode ser Gestor/Consultor de projeto nem entrar na app.
-  // Coluna "CRM": o Administrador marca quem tem acesso ao módulo Comercial para além do que o cargo já dá (Administrador,
-  // diretor, líder de equipa). Para os outros, só mostra se a pessoa tem acesso e porquê.
-  htmlAcessoCrm(r) {
-    const tem = PessoasLogica.acessoCrm(r, this.state);
-    const rotulo = escapeAttr(PessoasLogica.rotuloAcessoCrm(r, this.state));
-    if (tem === 'admin' || tem === 'cargo') return `<span class="badge-crm" title="${rotulo}: já tem acesso pelo cargo">✔ cargo</span>`;
-    if (!this.souAdmin()) return tem ? `<span class="badge-crm" title="${rotulo}">✔</span>` : '<span class="hint">—</span>';
-    const semSql = typeof Sync !== 'undefined' && Sync.temCrmAcesso === false;
-    return `<input type="checkbox" data-crm-acesso ${r.crmAcesso ? 'checked' : ''}${semSql ? ' disabled' : ''} title="${semSql ? 'Corre primeiro supabase/crm_acesso_pessoas.sql no Supabase.' : 'Dá acesso ao módulo Comercial (CRM) a esta pessoa, e permite escolhê-la como responsável por oportunidades, contas e tarefas.'}">`;
-  },
+  // Coluna "CRM": o nível de cada pessoa (Editar / Só ver / sem acesso); muda-se na ficha, em "Editar".
   renderTabelaRecursosCentral() {
     const tbody = this.els.corpoTabelaRecursosCentral;
     tbody.innerHTML = '';
@@ -6009,7 +6004,7 @@ const App = {
         case 'margem': return r.precoVenda ? ((r.precoVenda - r.precoCusto) / r.precoVenda) : 0;
         case 'acesso': return (this.state.utilizadores.find(u => u.recursoId === r.id) || {}).papel || '';
         case 'piloto': return r.pilotoLembretes ? 1 : 0;
-        case 'crm': return PessoasLogica.acessoCrm(r, this.state) ? 1 : 0;
+        case 'crm': return { editar: 2, ver: 1 }[PessoasLogica.nivelCrm(r, this.state)] || 0;
         case 'estado': return PessoasLogica.estado(r, DateUtil.todayISO());
         default: return r.nome.toLowerCase();
       }
@@ -6021,9 +6016,9 @@ const App = {
       const estadoPessoa = PessoasLogica.estado(r, DateUtil.todayISO());
       if (estadoPessoa === 'inativo') tr.classList.add('linha-inativa');
       const acessoCelula = perfil ? (perfil.papel === 'admin' ? 'Administrador' : 'Utilizador') : '<span class="hint">Sem conta</span>';
-      const tem = PessoasLogica.acessoCrm(r, this.state);
-      const crmCelula = tem
-        ? `<span class="badge-crm" title="${escapeAttr(PessoasLogica.rotuloAcessoCrm(r, this.state))}">✔${tem === 'admin' || tem === 'cargo' ? ' cargo' : ''}</span>`
+      const nivelCrm = PessoasLogica.nivelCrm(r, this.state);
+      const crmCelula = nivelCrm
+        ? `<span class="badge-crm" title="${escapeAttr(PessoasLogica.rotuloAcessoCrm(r, this.state))}">${nivelCrm === 'ver' ? 'Só ver' : 'Editar'}</span>`
         : '<span class="hint">—</span>';
       tr.innerHTML = `
         <td><b>${escapeHtml(r.nome)}</b></td>

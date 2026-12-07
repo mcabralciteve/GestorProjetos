@@ -40,10 +40,18 @@ const Crm = {
   PAPEIS_DECISAO: { '': '—', decisor: 'Decisor', influenciador: 'Influenciador', tecnico: 'Técnico' },
 
   // ============================ Permissões ============================
-  // Mesmo critério das regras no Supabase (crm_tem_acesso): Administrador, Diretor ou Team Leader.
+  // Mesmo critério das regras no Supabase (crm_tem_acesso): Administrador, Diretor, Team Leader, ou acesso atribuído à pessoa.
+  meuRecurso() { const id = this.meuRecursoId(); return (id && App.state.recursos.find(r => r.id === id)) || null; },
   podeVer() {
-    return App.souAdmin() || App.souDiretorDeAlgumDepartamento() || App.souLiderDeAlgumaEquipa();
+    const eu = this.meuRecurso();
+    return App.souAdmin() || App.souDiretorDeAlgumDepartamento() || App.souLiderDeAlgumaEquipa() || !!(eu && eu.crmAcesso);
   },
+  // Como crm_pode_editar: quem está em "Só ver" não grava nada (o Administrador grava sempre).
+  podeEditar() {
+    const eu = this.meuRecurso();
+    return App.souAdmin() || (this.podeVer() && !(eu && eu.crmSoVer));
+  },
+  exigirEdicao() { if (!this.podeEditar()) throw new Error('Tens o CRM em "Só ver": não podes alterar.'); },
   souAdmin() { return App.souAdmin(); },
   meuRecursoId() { return (App.perfilAtual() || {}).recursoId || null; },
 
@@ -104,6 +112,7 @@ const Crm = {
     };
   },
   async gravar(chave, obj) {
+    this.exigirEdicao();
     const linha = Object.assign({}, obj);
     if (!linha.id) linha.id = crypto.randomUUID();
     if (this.COM_ATUALIZADO_EM.includes(chave)) linha.atualizado_em = new Date().toISOString();
@@ -125,6 +134,7 @@ const Crm = {
     if (op && op.projeto_id) App.relerHorasDoOrcamento([op.projeto_id]);
   },
   async apagar(chave, id) {
+    this.exigirEdicao();
     const { error } = await supabaseClient.from(this.TABELAS[chave]).delete().eq('id', id);
     if (error) throw error;
     // Apagar uma conta/oportunidade/contacto mexe noutras linhas na base de dados (cascade/set null)
@@ -203,6 +213,7 @@ const Crm = {
     App.abrirModal(titulo, html, { largo: !!largo });
     this.vistaAtual = vista ? Object.assign({}, vista, { titulo }) : null;
     this.mostrarVoltar();
+    if (typeof CrmSoVer !== 'undefined') CrmSoVer.observar(this.corpo());
   },
   // A janela navegável que está aberta agora (o título confirma que ninguém a trocou por outra de fora do CRM).
   vistaAberta() {
@@ -254,6 +265,7 @@ const Crm = {
     });
     document.body.appendChild(fundo);
     this.sobreposta = fundo;
+    if (typeof CrmSoVer !== 'undefined') CrmSoVer.observar(fundo);
     return fundo.querySelector('.modal-body');
   },
   fecharPorCima() { if (this.sobreposta) { this.sobreposta.remove(); this.sobreposta = null; } },
@@ -281,6 +293,7 @@ const Crm = {
     const el = document.getElementById(this.ABAS[aba]);
     if (!el) return;
     this.ligarEventos(el, aba);
+    if (typeof CrmSoVer !== 'undefined') CrmSoVer.observar(el, true);
     if (!this.carregado) {
       el.innerHTML = this.vazioHtml('A carregar o CRM…');
       App.mostrarCarregamento('A carregar o CRM…');
@@ -678,6 +691,7 @@ const Crm = {
   async moverEtapa(opId, etapaId) {
     const op = this.idx.op.get(opId), etapa = this.idx.etapa.get(etapaId);
     if (!op || !etapa || op.etapa_id === etapaId) return;
+    if (!this.podeEditar()) { App.toast('Tens o CRM em "Só ver": não podes alterar.'); this.renderAtual(); return; }
     if (etapa.tipo_id !== op.tipo_id) { App.toast('Esta etapa pertence a outro tipo de oportunidade.'); return; }
     if (etapa.categoria === 'perdida') { this.abrirModalPerda(op, etapa); return; }
     if (etapa.categoria === 'ganha') { this.abrirModalGanha(op, etapa); return; }
@@ -1003,7 +1017,7 @@ const Crm = {
     if (!o.etapa_id) { const e1 = CrmLogica.etapasDoTipo(this.d.etapas, o.tipo_id)[0]; o.etapa_id = e1 ? e1.id : ''; }
     const projNome = op ? this.nomeProjetoDaOp(op) : null;
     const catAtual = op ? CrmLogica.categoriaDe(op, this.idx.etapa) : 'aberta';
-    const html = `<div>
+    const html = `<div data-crm-campos>
       <div class="row-2">
         <label><span class="rotulo-campo"><span class="obrig">*</span> Título</span><input type="text" id="opTitulo" value="${escapeAttr(o.titulo)}" placeholder="Ex.: Projeto de eficiência energética"></label>
         <div class="crm-campo-novo">
@@ -1291,7 +1305,7 @@ const Crm = {
   // Mantém o valor guardado na proposta igual ao dos orçamentos (para quem lê a base de dados diretamente).
   async sincronizarValorProposta(propostaId) {
     const p = this.idx.proposta.get(propostaId);
-    if (!p) return;
+    if (!p || !this.podeEditar()) return;
     const v = this.valorProposta(p);
     try {
       if (Number(p.valor) !== v) await this.gravar('propostas', Object.assign({}, p, { valor: v }));
@@ -1307,6 +1321,7 @@ const Crm = {
   },
   // Ao abrir o CRM: oportunidades abertas cujo valor ficou diferente do orçamento (criadas antes desta regra) são acertadas.
   async reconciliarValoresOrcamento() {
+    if (!this.podeEditar()) return;
     try {
       const ids = this.d.oportunidades.filter(o => { const v = this.valorPorOrcamento(o); return v !== null && Number(o.valor_estimado) !== v; }).map(o => o.id);
       for (const id of ids) await this.sincronizarValorOportunidade(id);
@@ -1761,7 +1776,7 @@ const Crm = {
   abrirConta(id) {
     const c = id ? this.idx.conta.get(id) : this.novaConta();
     if (id && !c) return;
-    const html = `<div>${this.htmlFormConta(c)}
+    const html = `<div data-crm-campos>${this.htmlFormConta(c)}
       <div class="crm-acoes-form barra-guardar">
         <span id="ctMsg" class="calc-line barra-msg" style="color:var(--vermelho);"></span>
         <button class="btn btn-primary" id="ctGuardar" data-guardar>${id ? 'Guardar' : 'Criar conta'}</button>
@@ -2276,7 +2291,7 @@ const Crm = {
       return `<div class="dash-linha dash-linha-link" data-dash-crm="tarefa|${escapeAttr(t.id)}"><span class="dash-linha-principal">${escapeHtml(t.descricao)}</span>
         <span class="dash-linha-sub"><span class="${atr ? 'crm-atrasada' : ''}">${t.data_limite ? (atr ? '⚠ ' : '') + this.data(t.data_limite) : 'sem data'}</span></span></div>`; };
     const nFechos = CrmLogica.aFechar(this.d.oportunidades, this.idx.etapa, hoje, 0, meu).length;
-    const botaoFechos = nFechos ? `<p style="margin:8px 0 0;"><button type="button" class="btn btn-sm" data-dash-crm="rever|meus" title="Escolhe a nova data de fecho das tuas oportunidades com o fecho ultrapassado">📅 Rever as datas de fecho (${nFechos})</button></p>` : '';
+    const botaoFechos = nFechos && this.podeEditar() ? `<p style="margin:8px 0 0;"><button type="button" class="btn btn-sm" data-dash-crm="rever|meus" title="Escolhe a nova data de fecho das tuas oportunidades com o fecho ultrapassado">📅 Rever as datas de fecho (${nFechos})</button></p>` : '';
     return `<p class="dash-sub"><b>Follow-ups</b> (atrasados e próximos 7 dias)</p>${tarefas.length ? tarefas.slice(0, 6).map(linhaT).join('') : '<p class="hint">Nenhum.</p>'}
       <p class="dash-sub" style="margin-top:8px;"><b>As minhas oportunidades em curso</b></p>${ops.length ? ops.slice(0, 5).map(linhaOp).join('') : '<p class="hint">Nenhuma.</p>'}
       ${ops.length > 5 ? `<p class="hint">+ ${ops.length - 5} no separador Oportunidades.</p>` : ''}${botaoFechos}`;
@@ -2287,6 +2302,7 @@ const Crm = {
   // próximos 30 dias), cada uma com um campo para a nova data e atalhos (+1 semana, +1 mês, +3 meses). Só se grava o que tiver nova
   // data; a nova data tem de ser de hoje em diante (uma oportunidade que já fechou muda de etapa, não de data). inicial.resp: 'meus' | 'todos'.
   abrirRevisaoFechos(inicial) {
+    if (!this.podeEditar()) return;
     const hoje = this.hoje(), meu = this.meuRecursoId();
     const est = { resp: inicial && inicial.resp === 'meus' ? 'meus' : 'todos', janela: '0', novas: {}, aGravar: false };
     const lista = () => CrmLogica.aFechar(this.d.oportunidades, this.idx.etapa, hoje, Number(est.janela), est.resp === 'meus' ? meu : null);

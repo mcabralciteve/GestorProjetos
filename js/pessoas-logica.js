@@ -302,16 +302,24 @@ const PessoasLogica = {
     if ((estado.departamentos || []).some(d => d.diretorId === r.id) || (estado.equipas || []).some(e => e.liderId === r.id)) return 'cargo';
     return r.crmAcesso ? 'atribuido' : null;
   },
-  rotuloAcessoCrm(r, estado) {
-    return { admin: 'Sim (Administrador)', cargo: 'Sim (por cargo)', atribuido: 'Sim (atribuído)' }[this.acessoCrm(r, estado)] || 'Não';
+  // O que a pessoa pode fazer no CRM: null (sem acesso), 'ver' ou 'editar'. Como crm_pode_editar() (supabase/crm_so_ver.sql):
+  // "Só ver" (recursos.crm_so_ver) vale para diretores, líderes e acesso atribuído; o Administrador edita sempre.
+  nivelCrm(r, estado) {
+    const via = this.acessoCrm(r, estado);
+    if (!via) return null;
+    return via !== 'admin' && r.crmSoVer ? 'ver' : 'editar';
   },
-  // Quem pode ser responsável por uma oportunidade/conta/tarefa: pessoas com conta, ativas e com acesso ao CRM.
+  rotuloAcessoCrm(r, estado) {
+    const via = { admin: 'Administrador', cargo: 'por cargo', atribuido: 'atribuído' }[this.acessoCrm(r, estado)];
+    return via ? `${this.nivelCrm(r, estado) === 'ver' ? 'Só ver' : 'Editar'} (${via})` : 'Sem acesso';
+  },
+  // Quem pode ser responsável por uma oportunidade/conta/tarefa: pessoas com conta, ativas e que podem editar o CRM.
   // "manter" = ids que já estão escolhidos num registo — continuam na lista mesmo que a pessoa tenha entretanto saído
   // ou perdido o acesso, para a escolha existente não desaparecer em silêncio. Ordenada por nome.
   responsaveisCrm(estado, hojeISO, manter) {
     const ficam = new Set((Array.isArray(manter) ? manter : [manter]).filter(Boolean));
     return (estado.recursos || [])
-      .filter(r => r.authUserId && (ficam.has(r.id) || (!this.estaInativo(r, hojeISO) && this.acessoCrm(r, estado))))
+      .filter(r => r.authUserId && (ficam.has(r.id) || (!this.estaInativo(r, hojeISO) && this.nivelCrm(r, estado) === 'editar')))
       .map(r => ({ id: r.id, nome: r.nome || r.email || '' }))
       .sort((a, b) => a.nome.localeCompare(b.nome, 'pt'));
   }

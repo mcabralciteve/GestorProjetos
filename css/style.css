@@ -1165,6 +1165,8 @@ td.occ-total,tr.cap-total th{background:var(--cinza-100);color:var(--cinza-900);
 .crm-kpi b{display:block;font-size:16px;color:var(--cinza-900);font-family:var(--display);}
 .crm-kpi span{font-size:11px;color:var(--cinza-500);}
 .crm-barra{display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-bottom:12px;}
+.crm-aviso-so-ver{margin:0 0 12px;padding:8px 12px;border-radius:8px;background:#fef9c3;color:#713f12;font-size:13px;}
+input.crm-parado:not([type="checkbox"]),select.crm-parado,textarea.crm-parado{background:var(--cinza-100);color:var(--cinza-700);cursor:default;}
 .crm-barra-fim{margin-left:auto;display:flex;gap:8px;align-items:center;}
 .crm-linha{cursor:pointer;}
 .crm-lista-ed{max-height:calc(100vh - 330px);min-height:260px;overflow:auto;}
