@@ -614,6 +614,7 @@ label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--cinz
   box-shadow:var(--shadow-lg);padding:28px 26px;width:340px;max-width:90vw;
 }
 .auth-card form{display:flex;flex-direction:column;gap:10px;margin-top:14px;}
+.auth-link{display:block;margin:0 auto;padding:2px 0;border:0;background:none;font:inherit;font-size:12px;color:var(--azul,#2a6ea6);cursor:pointer;text-decoration:underline;}
 
 /* Sinal de "a carregar" para operações de rede que podem demorar (login inicial, "Atualizar
    dados", migração de dados locais) — sem isto, o ecrã fica visualmente parado/em branco enquanto
