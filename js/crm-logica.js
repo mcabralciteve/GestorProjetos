@@ -912,6 +912,52 @@ const CrmLogica = {
     return ops.filter(o => this.categoriaDe(o, etapaPorId) === 'ganha' && !o.projeto_id)
       .sort((a, b) => String(b.data_fecho || '').localeCompare(String(a.data_fecho || '')));
   },
+  // ---------- Comprovativo do ganho ----------
+  // Uma oportunidade só passa a Ganha com adjudicação, contrato ou fatura emitida; em exceção, sem documento, com motivo e
+  // confirmação. A regra é imposta na base de dados (supabase/crm_ganho_comprovativo.sql); isto é o mesmo critério, para avisar no ecrã.
+  PROVAS_GANHO: { adjudicacao: 'Adjudicação', contrato: 'Contrato', fatura: 'Fatura emitida', excecao: 'Sem documento (exceção)' },
+  PROVA_REF_MIN: 3,
+  EXCECAO_MOTIVO_MIN: 15,
+  // p = { tipo, ref, data, motivo }. Devolve { ok, erro, campos } — campos são as colunas a gravar na oportunidade.
+  validarProvaGanho(p) {
+    const tipo = String((p && p.tipo) || '');
+    const ref = String((p && p.ref) || '').trim();
+    const motivo = String((p && p.motivo) || '').trim();
+    if (!this.PROVAS_GANHO[tipo]) return { ok: false, erro: 'Escolhe o comprovativo do ganho.' };
+    if (tipo === 'excecao') {
+      if (motivo.length < this.EXCECAO_MOTIVO_MIN) return { ok: false, erro: `Explica o motivo (pelo menos ${this.EXCECAO_MOTIVO_MIN} caracteres).` };
+      return { ok: true, campos: { ganho_prova_tipo: 'excecao', ganho_prova_ref: '', ganho_prova_data: null, ganho_excecao_motivo: motivo } };
+    }
+    if (ref.length < this.PROVA_REF_MIN) {
+      return { ok: false, erro: tipo === 'fatura' ? 'Indica o nº da fatura emitida (ou escolhe-a da lista).' : 'Cola a ligação para o documento (por exemplo, no SharePoint).' };
+    }
+    const data = p.data && /^\d{4}-\d{2}-\d{2}$/.test(p.data) ? p.data : null;
+    return { ok: true, campos: { ganho_prova_tipo: tipo, ganho_prova_ref: ref, ganho_prova_data: data } };
+  },
+  // A confirmação forte da exceção: escrever o título da oportunidade (sem maiúsculas nem acentos) e assumir a responsabilidade.
+  confirmacaoExcecaoOk(titulo, escrito, assumo) {
+    const n = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim();
+    return !!assumo && n(titulo) !== '' && n(titulo) === n(escrito);
+  },
+  // null = não está ganha; 'ok' = tem comprovativo; 'excecao' = ganha sem documento; 'anterior' = ganha antes desta regra.
+  estadoProvaGanho(op, etapaPorId) {
+    if (this.categoriaDe(op, etapaPorId) !== 'ganha') return null;
+    if (['adjudicacao', 'contrato', 'fatura'].includes(op.ganho_prova_tipo)) return 'ok';
+    return op.ganho_prova_tipo === 'excecao' ? 'excecao' : 'anterior';
+  },
+  // As ganhas passadas por exceção, ainda sem documento: o que falta regularizar. Mais recentes primeiro.
+  ganhasSemComprovativo(ops, etapaPorId) {
+    return ops.filter(o => this.estadoProvaGanho(o, etapaPorId) === 'excecao')
+      .sort((a, b) => String(b.ganho_em || '').localeCompare(String(a.ganho_em || '')));
+  },
+  // Faturas já emitidas de um projeto ({ projeto.faturas: [{ emitida, numeroRegisto, dataEmissao, valor }] }), como opções de comprovativo.
+  faturasEmitidas(projeto) {
+    return ((projeto && projeto.faturas) || []).filter(f => f && f.emitida)
+      .map(f => ({ ref: String(f.numeroRegisto || '').trim(), data: f.dataEmissao || '', valor: Number(f.valor) || 0 }))
+      .filter(f => f.ref)
+      .sort((a, b) => String(b.data).localeCompare(String(a.data)));
+  },
+
   // Projetos de uma conta: os ligados por oportunidade (projeto_id), os que têm a conta na própria ficha (contaId) e, só para os que
   // ainda não têm conta, os do mesmo cliente pelo nome (sem maiúsculas/pontuação/"Lda"). Sem repetidos; mais recentes primeiro.
   projetosDaConta(conta, ops, projetos) {

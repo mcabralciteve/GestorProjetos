@@ -7,7 +7,7 @@ const CrmSoVer = {
     ...['nova-op', 'nova-conta', 'novo-contacto', 'nova-proposta', 'nova-tarefa', 'rascunho-tarefa', 'rever-fechos',
       'importar-contas', 'importar-contactos', 'importar-oportunidades', 'contas-projetos', 'duplicados'].map(a => `[data-crm-acao="${a}"]`),
     // secções dentro das fichas
-    ...['nova', 'novo', 'nova-proposta', 'rascunho', 'usar-orc', 'desligar', 'ligar'].map(a => `[data-sec-acao="${a}"]`),
+    ...['nova', 'novo', 'nova-proposta', 'rascunho', 'usar-orc', 'desligar', 'ligar', 'prova'].map(a => `[data-sec-acao="${a}"]`),
     // formulários
     '[data-acao-form="guardar"]', '[data-acao-form="eliminar"]', '#opGuardar', '#opEliminar', '#opCriarProjeto', '#opNovaConta',
     '#opNovoContacto', '#opPlanoAdd', '[data-pf-del]', '[data-pf-auto]', '#opLigarProj', '#ctGuardar', '#ctEliminar', '[data-ficha="editar"]',

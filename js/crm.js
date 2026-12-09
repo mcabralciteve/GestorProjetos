@@ -169,6 +169,7 @@ const Crm = {
   msgErro(err) {
     const msg = String((err && err.message) || err || '');
     const cod = err && err.code;
+    if (/ganho_(prova|excecao|por|em)/.test(msg)) return 'Falta correr supabase/crm_ganho_comprovativo.sql no Supabase (comprovativo do ganho).';
     if (cod === '42P01' || /does not exist|Could not find the table|schema cache/i.test(msg)) return 'O módulo CRM ainda não está instalado na base de dados (falta correr supabase/crm_fase1.sql no Supabase).';
     if (cod === '23503') return 'Não é possível: existem registos associados (ex.: oportunidades). Remove-os ou desativa em vez de apagar.';
     if (cod === '42501' || /row-level security|permission denied/i.test(msg)) return 'Sem permissão para esta ação.';
@@ -566,6 +567,11 @@ const Crm = {
     document.addEventListener('click', ev => { if (this._multiAberto && !(ev.target.closest && ev.target.closest('details.crm-multi'))) fechar(); });
     document.addEventListener('keydown', ev => { if (this._multiAberto && ev.key === 'Escape') fechar(); });
   },
+  // "⚠" ao lado de uma ganha passada por exceção e ainda sem documento (as ganhas antigas não alarmam).
+  avisoProvaGanho(op) {
+    return CrmLogica.estadoProvaGanho(op, this.idx.etapa) === 'excecao'
+      ? ` <span class="crm-badge" style="color:var(--vermelho);" title="Ganha sem comprovativo${op.ganho_por_nome ? ' — passada por ' + escapeAttr(op.ganho_por_nome) : ''}. Junta a adjudicação, o contrato ou a fatura na ficha.">⚠ sem comprovativo</span>` : '';
+  },
   htmlCardOp(op) {
     const conta = this.idx.conta.get(op.conta_id);
     const cat = CrmLogica.categoriaDe(op, this.idx.etapa);
@@ -576,7 +582,7 @@ const Crm = {
       return `<span class="crm-badge" title="${escapeAttr(dica)}">${p ? '📄' : 'Ref.'} ${escapeHtml(ref || 'sem ref.')}</span>`;
     }).join('');
     return `<div class="crm-card" draggable="true" data-op-id="${escapeAttr(op.id)}" data-crm-acao="abrir-op" data-id="${escapeAttr(op.id)}">
-      <div class="crm-card-titulo">${escapeHtml(op.titulo)}</div>
+      <div class="crm-card-titulo">${escapeHtml(op.titulo)}${this.avisoProvaGanho(op)}</div>
       <div class="crm-card-conta">${escapeHtml(conta ? conta.nome : '—')}</div>
       <div class="crm-card-linha crm-card-valor"><b>${this.euro(op.valor_estimado)}</b>${refs ? `<span class="crm-card-props">${refs}</span>` : ''}</div>
       <div class="crm-card-linha crm-card-sub">
@@ -633,7 +639,7 @@ const Crm = {
         <td class="crm-col-fixa"><input type="text" data-op-ed="titulo" data-id="${id}" value="${escapeAttr(op.titulo)}" style="min-width:230px;font-weight:600;"></td>
         <td><select data-op-ed="conta_id" data-id="${id}" data-lazy="contas" style="min-width:210px;"><option value="${escapeAttr(op.conta_id)}" selected>${escapeHtml(conta ? conta.nome : '—')}</option></select></td>
         <td>${escapeHtml(tipo ? tipo.nome : '—')}</td>
-        <td><select data-op-ed="etapa_id" data-id="${id}" style="min-width:170px;">${optEtapa(op)}</select></td>
+        <td><select data-op-ed="etapa_id" data-id="${id}" style="min-width:170px;">${optEtapa(op)}</select>${this.avisoProvaGanho(op)}</td>
         <td><input type="number" min="0" step="any" data-op-ed="valor_estimado" data-id="${id}" value="${Number(op.valor_estimado) || 0}" style="width:100px;text-align:right;"${this.valorPorOrcamento(op) !== null ? ' readonly title="Vem do orçamento da proposta — altera-se no orçamento."' : ''}></td>
         <td data-op-calc="prob">${Math.round(CrmLogica.probabilidadeDe(op, this.idx.etapa))}%</td>
         <td data-op-calc="pond" style="white-space:nowrap;">${this.euro(CrmLogica.valorPonderado(op, this.idx.etapa))}</td>
@@ -695,6 +701,8 @@ const Crm = {
     if (etapa.tipo_id !== op.tipo_id) { App.toast('Esta etapa pertence a outro tipo de oportunidade.'); return; }
     if (etapa.categoria === 'perdida') { this.abrirModalPerda(op, etapa); return; }
     if (etapa.categoria === 'ganha') { this.abrirModalGanha(op, etapa); return; }
+    // Reabrir uma ganha é livre, mas fica registado (quem e quando) e o comprovativo tem de voltar a juntar-se se ganhar outra vez.
+    if (CrmLogica.categoriaDe(op, this.idx.etapa) === 'ganha' && !confirm('Reabrir esta oportunidade que estava ganha? Fica registado quem a reabriu e, se voltar a ganhar, o comprovativo tem de ser indicado de novo.')) { this.renderAtual(); return; }
     try {
       await this.gravar('oportunidades', Object.assign({}, op, { etapa_id: etapaId, data_fecho: null, motivo_perda_id: null, motivo_perda_notas: '' }));
       this.renderAtual();
@@ -728,21 +736,150 @@ const Crm = {
     this.abrir(`Ganha — ${op.titulo}`, `
       <p class="hint" style="margin:0 0 10px;">A oportunidade passa para "${escapeHtml(etapa.nome)}".${vigente ? ` Proposta ${escapeHtml(vigente.referencia_giaf || 'v' + vigente.versao)} (${vProp ? this.euro(vProp) : 'sem orçamento'}).` : ''}</p>
       <label>Valor final (€) <input type="number" id="crmGanhaValor" min="0" step="0.01" value="${Number(valor) || 0}"></label>
+      ${this.htmlProvaGanho(op, true)}
       ${podeProjeto
         ? `<label class="zoom-label" style="flex-direction:row;align-items:center;gap:8px;margin-top:8px;"><input type="checkbox" id="crmGanhaProjeto" checked> Criar já o projeto a partir desta oportunidade</label>`
         : `<p class="hint">${op.projeto_id ? 'Esta oportunidade já tem um projeto associado.' : 'O projeto é criado pelo Administrador (botão "Criar projeto" na oportunidade).'}</p>`}
-      <button class="btn btn-primary" id="crmGanhaOk" style="margin-top:10px;">Marcar como ganha</button>`);
+      <span id="crmGanhaMsg" class="calc-line" style="border:none;display:block;margin-top:6px;color:var(--vermelho);"></span>
+      <button class="btn btn-primary" id="crmGanhaOk" style="margin-top:10px;">Marcar como ganha</button>`, true);
     const m = this.corpo();
+    const lerProva = this.ligarProvaGanho(m, op);
     m.querySelector('#crmGanhaOk').addEventListener('click', async () => {
+      const prova = lerProva();
+      if (prova.erro) { m.querySelector('#crmGanhaMsg').textContent = prova.erro; return; }
       const criar = !!(m.querySelector('#crmGanhaProjeto') && m.querySelector('#crmGanhaProjeto').checked);
+      const b = m.querySelector('#crmGanhaOk');
+      b.disabled = true;
       try {
         const gravada = await this.gravar('oportunidades', Object.assign({}, op, {
           etapa_id: etapa.id, motivo_perda_id: null, motivo_perda_notas: '', data_fecho: this.hoje(),
           valor_estimado: Number(m.querySelector('#crmGanhaValor').value) || 0
-        }));
+        }, prova.campos));
         App.fecharModal(); this.renderAtual();
+        if (prova.campos.ganho_prova_tipo === 'excecao') App.toast('Ganha sem documento: fica registado em teu nome. Junta o comprovativo assim que o tiveres.');
         if (criar) this.criarProjetoDaOportunidade(gravada.id);
-      } catch (err) { this.avisoErro(err); }
+      } catch (err) { b.disabled = false; this.avisoErro(err); }
+    });
+  },
+
+  // ---------- Comprovativo do ganho ----------
+  // Bloco de escolha do comprovativo, usado ao marcar como ganha e ao juntar o documento depois. A regra está na base de dados
+  // (supabase/crm_ganho_comprovativo.sql); CrmLogica.validarProvaGanho é o mesmo critério. comExcecao = oferece "Sem documento".
+  htmlProvaGanho(op, comExcecao) {
+    const proj = op.projeto_id && App.state.projetos[op.projeto_id];
+    const faturas = CrmLogica.faturasEmitidas(proj);
+    const tipos = Object.entries(CrmLogica.PROVAS_GANHO).filter(([k]) => comExcecao || k !== 'excecao');
+    const dica = { adjudicacao: 'carta ou email de adjudicação do cliente', contrato: 'contrato assinado', fatura: 'fatura emitida ao cliente', excecao: 'só se não houver nada disto — fica registado' };
+    return `<fieldset class="crm-prova" style="border:1px solid var(--cinza-300);border-radius:8px;margin:10px 0 0;padding:8px 12px;">
+      <legend><span class="rotulo-campo"><span class="obrig">*</span> Comprovativo do ganho</span></legend>
+      <p class="hint" style="margin:0 0 6px;">Só se passa a Ganha com adjudicação, contrato ou fatura emitida.</p>
+      ${tipos.map(([k, v]) => `<label class="zoom-label" style="flex-direction:row;align-items:center;gap:8px;"><input type="radio" name="provaTipo" value="${k}"> <b>${escapeHtml(v)}</b> <span class="hint">— ${escapeHtml(dica[k])}</span></label>`).join('')}
+      <div data-prova-bloco="doc" style="display:none;margin-top:6px;">
+        <label>Ligação para o documento (SharePoint, pasta partilhada…) <input type="text" id="provaLink" placeholder="https://…"></label>
+        <label>Data do documento <input type="date" id="provaDataDoc" value="${escapeAttr(this.hoje())}"></label>
+      </div>
+      <div data-prova-bloco="fatura" style="display:none;margin-top:6px;">
+        ${faturas.length ? `<label>Faturas emitidas do projeto <select id="provaFaturaSel">${faturas.map((f, i) => `<option value="${i}">${escapeHtml(f.ref)}${f.data ? ' · ' + this.data(f.data) : ''} · ${this.euro(f.valor)}</option>`).join('')}<option value="">Outra fatura…</option></select></label>` : (op.projeto_id ? '<p class="hint" style="margin:0 0 4px;">O projeto ligado ainda não tem faturas emitidas registadas.</p>' : '')}
+        <label>Nº da fatura <input type="text" id="provaFaturaRef" placeholder="Ex.: FT 2026/123" value="${escapeAttr(faturas[0] ? faturas[0].ref : '')}"></label>
+        <label>Data de emissão <input type="date" id="provaDataFat" value="${escapeAttr(faturas[0] && faturas[0].data ? faturas[0].data : this.hoje())}"></label>
+      </div>
+      <div data-prova-bloco="excecao" style="display:none;margin-top:6px;">
+        <p class="hint" style="margin:0 0 6px;color:var(--vermelho);"><b>⚠ Exceção.</b> A oportunidade fica ganha sem comprovativo, com o teu nome e a data registados, e aparece no painel "Ganhas sem comprovativo" até se juntar o documento.</p>
+        <label><span class="rotulo-campo"><span class="obrig">*</span> Porque é que não há documento? (mín. ${CrmLogica.EXCECAO_MOTIVO_MIN} caracteres)</span> <textarea id="provaMotivo" rows="3" placeholder="Ex.: Cliente confirmou por email a 05/12; contrato assinado a chegar na próxima semana."></textarea></label>
+        <label>Para confirmar, escreve o título da oportunidade: <b>${escapeHtml(op.titulo)}</b> <input type="text" id="provaConfirmaTitulo" autocomplete="off"></label>
+        <label class="zoom-label" style="flex-direction:row;align-items:center;gap:8px;"><input type="checkbox" id="provaAssumo"> Assumo a responsabilidade de a passar a Ganha sem comprovativo.</label>
+      </div>
+    </fieldset>`;
+  },
+  // Liga o bloco acima dentro de "raiz". Devolve uma função que lê e valida: { erro } ou { campos } (colunas a gravar).
+  ligarProvaGanho(raiz, op) {
+    const q = s => raiz.querySelector(s);
+    const tipoAtual = () => { const r = raiz.querySelector('input[name="provaTipo"]:checked'); return r ? r.value : ''; };
+    const mostrar = () => {
+      const t = tipoAtual();
+      raiz.querySelectorAll('[data-prova-bloco]').forEach(b => { b.style.display = (b.dataset.provaBloco === 'doc' && (t === 'adjudicacao' || t === 'contrato')) || b.dataset.provaBloco === t ? '' : 'none'; });
+    };
+    raiz.querySelectorAll('input[name="provaTipo"]').forEach(r => r.addEventListener('change', mostrar));
+    const sel = q('#provaFaturaSel');
+    if (sel) {
+      const faturas = CrmLogica.faturasEmitidas(op.projeto_id && App.state.projetos[op.projeto_id]);
+      sel.addEventListener('change', () => {
+        const f = faturas[Number(sel.value)];
+        q('#provaFaturaRef').value = f ? f.ref : '';
+        q('#provaDataFat').value = f && f.data ? f.data : this.hoje();
+        if (!f) q('#provaFaturaRef').focus();
+      });
+    }
+    return () => {
+      const tipo = tipoAtual();
+      if (!tipo) return { erro: 'Escolhe o comprovativo do ganho (ou a exceção, com o motivo).' };
+      const v = CrmLogica.validarProvaGanho({
+        tipo,
+        ref: tipo === 'fatura' ? (q('#provaFaturaRef') || {}).value : (q('#provaLink') || {}).value,
+        data: tipo === 'fatura' ? (q('#provaDataFat') || {}).value : (q('#provaDataDoc') || {}).value,
+        motivo: (q('#provaMotivo') || {}).value
+      });
+      if (!v.ok) return { erro: v.erro };
+      if (tipo === 'excecao' && !CrmLogica.confirmacaoExcecaoOk(op.titulo, (q('#provaConfirmaTitulo') || {}).value, (q('#provaAssumo') || {}).checked)) {
+        return { erro: 'Para confirmar a exceção, escreve o título da oportunidade tal como está e marca que assumes a responsabilidade.' };
+      }
+      return { campos: v.campos };
+    };
+  },
+  // Juntar (ou corrigir) o comprovativo de uma oportunidade que já está ganha. Janela por cima da ficha, sem exceção.
+  abrirModalProva(opId) {
+    const op = this.idx.op.get(opId);
+    if (!op) return;
+    const m = this.abrirPorCima('Comprovativo do ganho', `<p class="hint" style="margin:0 0 6px;"><b>${escapeHtml(op.titulo)}</b></p>${this.htmlProvaGanho(op, false)}
+      <span id="crmProvaMsg" class="calc-line" style="border:none;display:block;margin-top:6px;color:var(--vermelho);"></span>
+      <button class="btn btn-primary" id="crmProvaOk" style="margin-top:10px;">Guardar comprovativo</button>`);
+    const lerProva = this.ligarProvaGanho(m, op);
+    m.querySelector('#crmProvaOk').addEventListener('click', async () => {
+      const prova = lerProva();
+      if (prova.erro) { m.querySelector('#crmProvaMsg').textContent = prova.erro; return; }
+      const b = m.querySelector('#crmProvaOk');
+      b.disabled = true;
+      try {
+        await this.gravar('oportunidades', Object.assign({}, this.idx.op.get(opId), prova.campos));
+        this.fecharPorCima(); this.renderAtual();
+        if (this.corpo().querySelector('#opSecoes')) this.renderSecoesOp(opId);
+        App.toast('Comprovativo guardado.');
+      } catch (err) { b.disabled = false; this.avisoErro(err); }
+    });
+  },
+  // Ficha da oportunidade ganha: o comprovativo, quem a passou a ganha e o histórico.
+  secProvaGanho(raiz, opId) {
+    const op = this.idx.op.get(opId);
+    if (!op) return;
+    const estado = CrmLogica.estadoProvaGanho(op, this.idx.etapa);
+    const quando = iso => iso ? new Date(iso).toLocaleString('pt-PT', { dateStyle: 'short', timeStyle: 'short' }) : '';
+    const ligacao = ref => /^https?:\/\//i.test(ref) ? `<a href="${escapeAttr(ref)}" target="_blank" rel="noopener">${escapeHtml(ref.length > 60 ? ref.slice(0, 57) + '…' : ref)}</a>` : escapeHtml(ref);
+    const quem = op.ganho_por_nome ? `<p class="hint" style="margin:4px 0;">Passada a Ganha por <b>${escapeHtml(op.ganho_por_nome)}</b>${op.ganho_em ? ' em ' + quando(op.ganho_em) : ''}.</p>` : '';
+    const botao = rotulo => `<button type="button" class="btn btn-sm" data-sec-acao="prova">${rotulo}</button>`;
+    let corpo;
+    if (estado === 'ok') {
+      corpo = `<div class="crm-item"><b>✔ ${escapeHtml(CrmLogica.PROVAS_GANHO[op.ganho_prova_tipo])}</b> · ${ligacao(op.ganho_prova_ref || '')}${op.ganho_prova_data ? ' · ' + this.data(op.ganho_prova_data) : ''}</div>
+        ${quem}${op.ganho_prova_por_nome && op.ganho_prova_por_nome !== op.ganho_por_nome ? `<p class="hint" style="margin:4px 0;">Comprovativo registado por ${escapeHtml(op.ganho_prova_por_nome)}${op.ganho_prova_em ? ' em ' + quando(op.ganho_prova_em) : ''}.</p>` : ''}
+        ${op.ganho_excecao_motivo ? `<p class="hint" style="margin:4px 0;">Tinha sido passada por exceção: «${escapeHtml(op.ganho_excecao_motivo)}»</p>` : ''}${botao('Alterar comprovativo')}`;
+    } else if (estado === 'excecao') {
+      corpo = `<div class="crm-item" style="border-left:3px solid var(--vermelho);padding-left:8px;"><b style="color:var(--vermelho);">⚠ Ganha sem comprovativo</b> (exceção)<br><span class="hint">Motivo: «${escapeHtml(op.ganho_excecao_motivo || '')}»</span></div>
+        ${quem}${botao('Juntar comprovativo')}`;
+    } else {
+      corpo = `<p class="hint" style="margin:0 0 4px;">Ganha antes de existir esta regra: não tem comprovativo registado.</p>${botao('Juntar comprovativo')}`;
+    }
+    raiz.innerHTML = `${corpo}<details style="margin-top:8px;"><summary class="hint" style="cursor:pointer;">Histórico</summary><div data-prova-hist><p class="hint">A carregar…</p></div></details>`;
+    this.ligarAcoes(raiz, { prova: () => this.abrirModalProva(opId) });
+    const det = raiz.querySelector('details');
+    det.addEventListener('toggle', async () => {
+      if (!det.open || det._carregado) return;
+      det._carregado = true;
+      const alvo = det.querySelector('[data-prova-hist]');
+      const nomes = { ganha: 'Passada a Ganha', prova_juntada: 'Comprovativo juntado', prova_alterada: 'Comprovativo alterado', reaberta: 'Reaberta' };
+      try {
+        const { data, error } = await supabaseClient.from('crm_ganho_log').select('*').eq('oportunidade_id', opId).order('em', { ascending: true });
+        if (error) throw error;
+        alvo.innerHTML = data.length ? `<ul style="margin:4px 0 0;padding-left:18px;">${data.map(e => `<li><span class="hint">${escapeHtml(quando(e.em))}</span> · <b>${escapeHtml(nomes[e.evento] || e.evento)}</b> por ${escapeHtml(e.por_nome)}${e.prova_tipo ? ' — ' + escapeHtml(CrmLogica.PROVAS_GANHO[e.prova_tipo] || e.prova_tipo) : ''}${e.prova_ref ? ' (' + escapeHtml(e.prova_ref) + ')' : ''}${e.motivo ? ' — «' + escapeHtml(e.motivo) + '»' : ''}</li>`).join('')}</ul>` : '<p class="hint">Sem registos (esta oportunidade foi ganha antes da regra).</p>';
+      } catch (err) { det._carregado = false; alvo.innerHTML = `<p class="hint">Não consegui ler o histórico: ${escapeHtml(this.msgErro(err))}</p>`; }
     });
   },
 
@@ -1148,18 +1285,27 @@ const Crm = {
     if (!contaId) { msg.textContent = 'Escolhe a conta.'; return; }
     const etapa = this.idx.etapa.get(etapaId);
     if (!etapa) { msg.textContent = 'Escolhe a etapa.'; return; }
+    // Passar a Ganha pede o comprovativo (janela própria, como no quadro): grava-se tudo o resto com a etapa que tinha e a janela abre a seguir.
+    const eraGanha = !!op && CrmLogica.categoriaDe(op, this.idx.etapa) === 'ganha';
+    const vaiGanhar = etapa.categoria === 'ganha' && !eraGanha;
+    let etapaGravar = etapa;
+    if (vaiGanhar) {
+      etapaGravar = op ? this.idx.etapa.get(op.etapa_id) : CrmLogica.etapasDoTipo(this.d.etapas, tipoId).find(e => e.categoria === 'aberta');
+      if (!etapaGravar) { msg.textContent = 'Cria a oportunidade numa etapa em curso e passa-a a Ganha depois.'; return; }
+    }
+    if (eraGanha && etapa.categoria !== 'ganha' && !confirm('Reabrir esta oportunidade que estava ganha? Fica registado quem a reabriu e, se voltar a ganhar, o comprovativo tem de ser indicado de novo.')) return;
     const motivoId = m.querySelector('#opMotivo').value || null;
     const refTexto = m.querySelector('#opRefGiaf').value.trim();
     const refGiaf = refTexto ? CrmLogica.baseRefProposta(refTexto) : '';
     if (refTexto && !refGiaf) { msg.textContent = 'A referência GIAF tem o formato AAAA/NNN (ex.: 2026/829).'; return; }
     const base = op || { id: null };
     const novo = Object.assign({}, base, {
-      conta_id: contaId, contacto_id: m.querySelector('#opContacto').value || null, tipo_id: tipoId, etapa_id: etapaId, titulo,
+      conta_id: contaId, contacto_id: m.querySelector('#opContacto').value || null, tipo_id: tipoId, etapa_id: etapaGravar.id, titulo,
       descricao: m.querySelector('#opDescricao').value.trim(), valor_estimado: Number(m.querySelector('#opValor').value) || 0,
       data_prevista_fecho: m.querySelector('#opFecho').value || null, responsavel_id: m.querySelector('#opResp').value || null,
       origem: m.querySelector('#opOrigem').value.trim(), referencia_giaf: refGiaf,
-      motivo_perda_id: etapa.categoria === 'perdida' ? motivoId : null,
-      motivo_perda_notas: etapa.categoria === 'perdida' ? m.querySelector('#opMotivoNotas').value.trim() : ''
+      motivo_perda_id: etapaGravar.categoria === 'perdida' ? motivoId : null,
+      motivo_perda_notas: etapaGravar.categoria === 'perdida' ? m.querySelector('#opMotivoNotas').value.trim() : ''
     });
     // Previsão (início, duração, área) e plano de faturação — só se o SQL já foi corrido.
     let planoNovo = null;
@@ -1177,12 +1323,12 @@ const Crm = {
         if (planoNovo.some(p => p.dataFixa && !/^20\d\d-\d\d-\d\d$/.test(p.dataFixa))) { msg.textContent = 'No plano de faturação há uma data de faturação inválida.'; return; }
       }
     }
-    const v = CrmLogica.validarMudancaEtapa(novo, etapa, novo.motivo_perda_id, CrmLogica.motivosDoTipo(this.d.motivos, tipoId, false).map(x => x.id));
+    const v = CrmLogica.validarMudancaEtapa(novo, etapaGravar, novo.motivo_perda_id, CrmLogica.motivosDoTipo(this.d.motivos, tipoId, false).map(x => x.id));
     if (!v.ok) { msg.textContent = v.erro; return; }
     // data_fecho acompanha a categoria: preenchida ao fechar (se ainda não estava), limpa se reabrir.
     const eraFechada = op && CrmLogica.categoriaDe(op, this.idx.etapa) !== 'aberta';
-    if (etapa.categoria === 'aberta') novo.data_fecho = null;
-    else if (!eraFechada || op.etapa_id !== etapaId || !op.data_fecho) novo.data_fecho = this.hoje();
+    if (etapaGravar.categoria === 'aberta') novo.data_fecho = null;
+    else if (!eraFechada || op.etapa_id !== etapaGravar.id || !op.data_fecho) novo.data_fecho = this.hoje();
     // As propostas acompanham a referência da oportunidade. Preencher é automático; trocar ou apagar uma que já existe pede confirmação.
     const acertos = op ? CrmLogica.referenciasAAcertar(this.d.propostas, op.id, refGiaf) : [];
     const mudam = acertos.filter(a => a.de);
@@ -1207,6 +1353,7 @@ const Crm = {
         repor();
       }
       else { this.abrirOportunidade(gravada.id); App.toast('Oportunidade criada.'); }
+      if (vaiGanhar) setTimeout(() => this.moverEtapa(gravada.id, etapaId), 0);   // pede o comprovativo do ganho
     } catch (err) { this.avisoErro(err); }
   },
   // Grava nas propostas de uma oportunidade a referência que dela decorre (ver CrmLogica.referenciasAAcertar). Devolve quantas mudaram.
@@ -1682,12 +1829,14 @@ const Crm = {
     const raiz = this.corpo().querySelector('#opSecoes');
     if (!raiz || !op) return;
     const mostraProjeto = op.projeto_id || CrmLogica.categoriaDe(op, this.idx.etapa) === 'ganha';
-    raiz.innerHTML = `${mostraProjeto ? '<h4 class="crm-h">Projeto</h4><div id="opSecProj"></div>' : ''}<h4 class="crm-h">Propostas</h4><div id="opSecProp"></div>
+    const ganha = CrmLogica.categoriaDe(op, this.idx.etapa) === 'ganha';
+    raiz.innerHTML = `${ganha ? '<h4 class="crm-h">Comprovativo do ganho</h4><div id="opSecProva"></div>' : ''}${mostraProjeto ? '<h4 class="crm-h">Projeto</h4><div id="opSecProj"></div>' : ''}<h4 class="crm-h">Propostas</h4><div id="opSecProp"></div>
       <h4 class="crm-h">Interações</h4><div id="opSecInt"></div>
       <h4 class="crm-h">Reuniões</h4><div id="opSecReu"></div>
       <h4 class="crm-h">Follow-ups</h4><div id="opSecTar"></div>
       <h4 class="crm-h">Horas comerciais</h4><div id="opSecHoras"></div>`;
     this.secHorasComerciais(raiz.querySelector('#opSecHoras'), { opId });
+    if (ganha) this.secProvaGanho(raiz.querySelector('#opSecProva'), opId);
     if (mostraProjeto) this.secProjetoDaOp(raiz.querySelector('#opSecProj'), opId);
     this.secPropostas(raiz.querySelector('#opSecProp'), opId);
     this.secInteracoes(raiz.querySelector('#opSecInt'), { opId, contaId: op.conta_id });
@@ -2205,7 +2354,7 @@ const Crm = {
       ${kpi(abertas.n, 'em curso')}${kpi(this.euro(abertas.valor), 'valor em curso')}${kpi(this.euro(abertas.ponderado), 'valor ponderado')}
       ${kpi(`${fech.ganhas.n} · ${this.euro(fech.ganhas.valor)}`, 'ganhas, ' + rotuloPer)}${kpi(`${fech.perdidas.n} · ${this.euro(fech.perdidas.valor)}`, 'perdidas, ' + rotuloPer)}
       ${kpi(fech.conversao === null ? '—' : Math.round(fech.conversao * 100) + '%', 'conversão, ' + rotuloPer)}
-      ${kpi(risco.length, 'a precisar de atenção')}${kpi(L.ganhasSemProjeto(ops, this.idx.etapa).length, 'ganhas sem projeto')}</div>`;
+      ${kpi(risco.length, 'a precisar de atenção')}${kpi(L.ganhasSemProjeto(ops, this.idx.etapa).length, 'ganhas sem projeto')}${kpi(L.ganhasSemComprovativo(ops, this.idx.etapa).length, 'ganhas sem comprovativo')}</div>`;
     const barra = `<div class="filters crm-barra">
       <label class="zoom-label">Tipo <select data-crm-filtro="dash.tipoId"><option value="">Todos</option>${this.opcoes(tipos, f.tipoId, t => t.nome)}</select></label>
       <label class="zoom-label">Período (ganhas/perdidas) <select data-crm-filtro="dash.periodo">${[['ano', 'Este ano'], ['12m', 'Últimos 12 meses'], ['trimestre', 'Este trimestre'], ['todo', 'Desde sempre']].map(([k, v]) => `<option value="${k}"${f.periodo === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
@@ -2268,6 +2417,7 @@ const Crm = {
         <section class="crm-painel"><h3>Ganhas e perdidas por mês <span class="hint">(${rotuloPer})</span></h3>${this.htmlBarras(linhasFech, 'Ainda sem oportunidades fechadas neste período.')}</section>
         <section class="crm-painel"><h3>Motivos de perda <span class="hint">(${rotuloPer})</span></h3>${this.htmlBarras(motivos, 'Sem perdas neste período.')}</section>
         <section class="crm-painel"><h3>Ganhas sem projeto <span class="hint">(falta passar à execução)</span></h3>${this.htmlGanhasSemProjeto(ops)}</section>
+        <section class="crm-painel"><h3>Ganhas sem comprovativo <span class="hint">(passadas por exceção: falta o documento)</span></h3>${this.htmlGanhasSemComprovativo(ops)}</section>
         <section class="crm-painel"><h3>Do ganho à entrega <span class="hint">(faturado vs vendido, ganhas ${rotuloPer})</span></h3>${(() => { const e = this.linhasEntrega(ops, per.de, per.ate); return this.htmlBarras(e.linhas, 'Sem projetos ligados a oportunidades ganhas neste período.') + (e.semPermissao ? `<p class="hint">${e.semPermissao} projeto(s) sem permissão para ver os números.</p>` : ''); })()}</section>
         <section class="crm-painel crm-painel-largo"><h3>A precisar de atenção</h3>${botaoFechos}${listaRisco}</section>
       </div>`;
@@ -2528,6 +2678,17 @@ A previsão de faturas "por rubricas" passa a usar este orçamento.`)) return;
         <span class="hint">${this.euro(o.valor_estimado)}${o.data_fecho ? ' · ganha em ' + this.data(o.data_fecho) : ''}</span></div>`;
     }).join('')}${lista.length > 10 ? `<p class="hint">+ ${lista.length - 10} outras.</p>` : ''}</div>`;
   },
+  // Dashboard: as ganhas passadas por exceção — quem as passou, quando e porquê — até se juntar o documento.
+  htmlGanhasSemComprovativo(ops) {
+    const lista = CrmLogica.ganhasSemComprovativo(ops, this.idx.etapa);
+    if (!lista.length) return this.vazioHtml('Todas as ganhas passaram com comprovativo. 👌');
+    return `<div class="crm-lista">${lista.slice(0, 10).map(o => {
+      const c = this.idx.conta.get(o.conta_id);
+      return `<div class="crm-item crm-item-linha crm-linha" data-crm-acao="abrir-op" data-id="${escapeAttr(o.id)}" title="${escapeAttr(o.ganho_excecao_motivo || '')}">
+        <span class="crm-item-texto"><b>${escapeHtml(o.titulo)}</b> · ${escapeHtml(c ? c.nome : '—')}<br><span class="hint">«${escapeHtml(o.ganho_excecao_motivo || '')}»</span></span>
+        <span class="hint">${this.euro(o.valor_estimado)} · ${escapeHtml(o.ganho_por_nome || '?')}${o.ganho_em ? ' · ' + this.data(String(o.ganho_em).slice(0, 10)) : ''}</span></div>`;
+    }).join('')}${lista.length > 10 ? `<p class="hint">+ ${lista.length - 10} outras.</p>` : ''}</div>`;
+  },
   linhasEntrega(ops, de, ate) {
     const ganhas = ops.filter(o => CrmLogica.categoriaDe(o, this.idx.etapa) === 'ganha' && o.projeto_id && App.state.projetos[o.projeto_id] && CrmLogica._dentro(o.data_fecho, de, ate));
     const resumos = ganhas.map(o => this.resumoProjeto(App.state.projetos[o.projeto_id]));
@@ -2683,6 +2844,8 @@ A previsão de faturas "por rubricas" passa a usar este orçamento.`)) return;
       const textoMudanca = m => { const [nome, f] = rotulos[m.k] || [m.k, v => v]; return m.k === 'descricao' ? 'descrição atualizada' : `${nome}: ${f(m.de)} → ${f(m.para)}`; };
       alvo.innerHTML = `<h4 class="crm-h">Pré-visualização</h4>
         <div class="crm-kpis"><div class="crm-kpi"><b>${r.novas.length}</b><span>oportunidades a criar</span></div>${opts.atualizarExistentes ? `<div class="crm-kpi"><b>${r.atualizar.length}</b><span>a atualizar</span></div><div class="crm-kpi"><b>${r.iguais}</b><span>já iguais (sem alterações)</span></div>` : ''}<div class="crm-kpi"><b>${r.contasACriar.length}</b><span>contas novas a criar</span></div><div class="crm-kpi"><b>${r.followups}</b><span>follow-ups a criar</span></div><div class="crm-kpi"><b>${r.duplicadas.length}</b><span>duplicadas (ignoradas)</span></div><div class="crm-kpi"><b>${r.semConta.length + r.invalidas.length}</b><span>ignoradas por problemas</span></div></div>
+        ${(() => { const g = id => (this.idx.etapa.get(id) || {}).categoria === 'ganha'; const n = r.novas.filter(o => g(o.etapa_id)).length + r.atualizar.filter(u => u.patch.etapa_id && g(u.patch.etapa_id) && !g(u.op.etapa_id)).length;
+          return n ? `<p class="hint" style="color:var(--vermelho);">⚠ ${n} oportunidade(s) entram já ganhas: ficam como "ganha sem comprovativo" (exceção registada em teu nome) até juntares o documento.</p>` : ''; })()}
         ${r.novas.length ? `<div class="table-scroll" style="max-height:220px;"><table class="tabela-crud"><thead><tr><th>Oportunidade</th><th>Conta</th><th>Etapa</th><th>Valor</th><th>Fecho</th></tr></thead><tbody>${r.novas.slice(0, 8).map(o => `<tr><td>${escapeHtml(o.titulo)}</td><td>${escapeHtml(o.conta_id ? (this.idx.conta.get(o.conta_id) || {}).nome : o.conta_ref.nome + ' (nova)')}</td><td>${escapeHtml(nomeEtapa(o.etapa_id))}</td><td>${escapeHtml(this.euro(o.valor_estimado))}</td><td>${escapeHtml(o.data_prevista_fecho || '—')}</td></tr>`).join('')}</tbody></table></div>${r.novas.length > 8 ? `<p class="hint">Amostra das primeiras 8 de ${r.novas.length}.</p>` : ''}` : ''}
         ${r.atualizar.length ? `<h4 class="crm-h">Oportunidades que já existem e vão ser atualizadas</h4>
           <p class="hint" style="margin:0 0 4px;">Desmarca as que não queres tocar. As que reabrem uma oportunidade já ganha/perdida vêm desmarcadas.</p>
@@ -2703,11 +2866,15 @@ A previsão de faturas "por rubricas" passa a usar este orçamento.`)) return;
           const novasContas = r.contasACriar.map(c => Object.assign({ id: crypto.randomUUID(), setor: '', dimensao: '', morada: '', website: '', estado: 'prospeto', notas: '', responsavel_id: null }, c));
           const idConta = new Map(r.contasACriar.map((c, i) => [c, novasContas[i].id]));
           if (novasContas.length) await this.gravarLote('contas', novasContas);
-          const ops = r.novas.map(o => Object.assign({ id: crypto.randomUUID(), contacto_id: null, motivo_perda_notas: '' }, o, { conta_id: o.conta_id || idConta.get(o.conta_ref) }));
+          // Oportunidades que entram já ganhas (ou passam a ganhas) não têm comprovativo no ficheiro: entram como exceção, em nome de
+          // quem importa, e aparecem em "Ganhas sem comprovativo" até se juntar o documento.
+          const eGanha = id => (this.idx.etapa.get(id) || {}).categoria === 'ganha';
+          const provaImport = { ganho_prova_tipo: 'excecao', ganho_excecao_motivo: 'Importada de ficheiro: já estava ganha no sistema anterior; falta juntar o comprovativo.' };
+          const ops = r.novas.map(o => Object.assign({ id: crypto.randomUUID(), contacto_id: null, motivo_perda_notas: '' }, o, { conta_id: o.conta_id || idConta.get(o.conta_ref) }, eGanha(o.etapa_id) ? provaImport : {}));
           const tarefas = ops.filter(o => o.followup).map(o => ({ conta_id: o.conta_id, oportunidade_id: o.id, descricao: o.followup, responsavel_id: o.responsavel_id, data_limite: null, concluida: false, concluida_em: null }));
           await this.gravarLote('oportunidades', ops.map(o => { const l = Object.assign({}, o); delete l.conta_ref; delete l.followup; return l; }));
           // Existentes: grava a linha inteira (como está na base de dados) com as alterações por cima.
-          if (aAtualizar.length) await this.gravarLote('oportunidades', aAtualizar.map(u => Object.assign({}, u.op, u.patch)));
+          if (aAtualizar.length) await this.gravarLote('oportunidades', aAtualizar.map(u => Object.assign({}, u.op, u.patch, u.patch.etapa_id && eGanha(u.patch.etapa_id) && !eGanha(u.op.etapa_id) ? provaImport : {})));
           // Follow-ups novos (do "Próximo passo"): das novas e das existentes atualizadas ou só com follow-up novo.
           const fuExistentes = r.followupsExistentes.filter(f => aAtualizar.some(u => u.op.id === f.op.id) || !r.atualizar.some(u => u.op.id === f.op.id))
             .map(f => ({ conta_id: f.op.conta_id, oportunidade_id: f.op.id, descricao: f.descricao, responsavel_id: (aAtualizar.find(u => u.op.id === f.op.id) || { patch: {} }).patch.responsavel_id || f.op.responsavel_id, data_limite: null, concluida: false, concluida_em: null }));
