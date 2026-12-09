@@ -385,21 +385,29 @@ const Crm = {
       const card = ev.target.closest('[data-op-id]');
       if (card) card.classList.remove('crm-card-a-arrastar');
       el.querySelectorAll('.crm-coluna-alvo').forEach(c => c.classList.remove('crm-coluna-alvo'));
+      this.calPararMudancaDeMes();
     });
     el.addEventListener('dragover', ev => {
-      const col = ev.target.closest('[data-etapa-id]');
+      // Calendário: ao segurar um cartão sobre ‹ ou › o mês muda (para chegar a uma data longe).
+      const nav = ev.target.closest('[data-cal-nav]');
+      if (nav) { this.calAgendarMudancaDeMes(Number(nav.dataset.calNav)); return; }
+      this.calPararMudancaDeMes();
+      const col = ev.target.closest('[data-etapa-id], [data-dia]');
       if (!col) return;
       ev.preventDefault();
       el.querySelectorAll('.crm-coluna-alvo').forEach(c => { if (c !== col) c.classList.remove('crm-coluna-alvo'); });
       col.classList.add('crm-coluna-alvo');
     });
     el.addEventListener('drop', ev => {
-      const col = ev.target.closest('[data-etapa-id]');
+      this.calPararMudancaDeMes();
+      const col = ev.target.closest('[data-etapa-id], [data-dia]');
       if (!col) return;
       ev.preventDefault();
       col.classList.remove('crm-coluna-alvo');
       const opId = ev.dataTransfer.getData('text/plain');
-      if (opId) this.moverEtapa(opId, col.dataset.etapaId);
+      if (!opId) return;
+      if (col.dataset.dia) this.moverFecho(opId, col.dataset.dia);
+      else this.moverEtapa(opId, col.dataset.etapaId);
     });
   },
   // ---------- Ordenação por coluna ----------
@@ -445,6 +453,7 @@ const Crm = {
       'rascunho-tarefa': () => this.abrirRascunho(id),
       'copiar': () => this.copiar(el.dataset.texto),
       'vista': () => { this.filtros.op.vista = el.dataset.valor; this.renderAtual(); },
+      'cal-mes': () => this.calNavegar(el.dataset.n === undefined ? 0 : Number(el.dataset.n)),
       'limpar-multi': () => { this.filtros.op[el.dataset.chave] = []; this.renderAtual(); },
       'ir-conta': () => this.abrirConta(id),
       'importar-contas': () => this.abrirImportacao('contas'),
@@ -505,7 +514,7 @@ const Crm = {
     // O quadro precisa de UM tipo (cada tipo tem as suas etapas); na lista pode ver-se tudo.
     if (f.tipoId === null || (f.vista === 'quadro' && !this.idx.tipo.get(f.tipoId))) f.tipoId = CrmLogica.tipoPorDefeito(tipos).id;
     const kpis = this.htmlKpisOps();
-    const tipoSel = `<label class="zoom-label">Tipo <select data-crm-filtro="op.tipoId">${f.vista === 'lista' ? '<option value="">Todos</option>' : ''}${this.opcoes(tipos, f.tipoId, t => t.nome)}</select></label>`;
+    const tipoSel = `<label class="zoom-label">Tipo <select data-crm-filtro="op.tipoId">${f.vista !== 'quadro' ? '<option value="">Todos</option>' : ''}${this.opcoes(tipos, f.tipoId, t => t.nome)}</select></label>`;
     const estadoSel = f.vista === 'lista'
       ? `<label class="zoom-label">Estado <select data-crm-filtro="op.estado">${['abertas', 'ganhas', 'perdidas', 'todas'].map(v => `<option value="${v}"${f.estado === v ? ' selected' : ''}>${{ abertas: 'Em curso', ganhas: 'Ganhas', perdidas: 'Perdidas', todas: 'Todas' }[v]}</option>`).join('')}</select></label>` : '';
     const barra = `<div class="filters crm-barra">
@@ -517,12 +526,72 @@ const Crm = {
         title="Procura no cliente (nome, Nº GIAF e NIF), título, referências (proposta, oportunidade e projeto), nome do projeto, responsável, contacto, origem e descrição. Com várias palavras, têm de aparecer todas."></label>
       <span class="crm-barra-fim">
         <button type="button" class="ib${f.vista === 'quadro' ? ' ativo' : ''}" data-crm-acao="vista" data-valor="quadro" data-tip="Quadro: colunas por etapa, arrasta os cartões" aria-label="Vista em quadro">${Icones.svg('layout-kanban')}</button>
+        <button type="button" class="ib${f.vista === 'calendario' ? ' ativo' : ''}" data-crm-acao="vista" data-valor="calendario" data-tip="Calendário: oportunidades pela data prevista de fecho, arrasta para mudar o dia" aria-label="Vista em calendário">${Icones.svg('calendar-event')}</button>
         <button type="button" class="ib${f.vista === 'lista' ? ' ativo' : ''}" data-crm-acao="vista" data-valor="lista" data-tip="Lista editável" aria-label="Vista em lista">${Icones.svg('list')}</button>
         <button type="button" class="ib" data-crm-acao="importar-oportunidades" data-tip="Importar oportunidades de um ficheiro" aria-label="Importar oportunidades">${Icones.svg('download')}</button>
         <button type="button" class="ib ib-pri" data-crm-acao="nova-op" data-tip="Criar uma oportunidade" aria-label="Nova oportunidade">${Icones.svg('plus')}<span>Nova oportunidade</span></button>
       </span>
     </div>`;
-    el.innerHTML = kpis + barra + (f.vista === 'quadro' ? this.htmlQuadro() : this.htmlListaOps());
+    el.innerHTML = kpis + barra + (f.vista === 'quadro' ? this.htmlQuadro() : f.vista === 'calendario' ? this.htmlCalendario() : this.htmlListaOps());
+  },
+  // ---------- Calendário de fechos previstos ----------
+  MESES: ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'],
+  calMes() { return this._calMes || (this._calMes = this.hoje().slice(0, 7)); },
+  calNavegar(n) {
+    this._calMes = n ? CrmLogica.somarMes(this.calMes(), n) : this.hoje().slice(0, 7);
+    this.renderAtual();
+  },
+  calAgendarMudancaDeMes(n) {
+    if (this._calTimer) return;
+    this._calTimer = setTimeout(() => { this._calTimer = null; this.calNavegar(n); }, 700);
+  },
+  calPararMudancaDeMes() { if (this._calTimer) { clearTimeout(this._calTimer); this._calTimer = null; } },
+  htmlCalOp(op, hoje) {
+    const conta = this.idx.conta.get(op.conta_id), etapa = this.idx.etapa.get(op.etapa_id);
+    const atrasada = op.data_prevista_fecho && op.data_prevista_fecho < hoje;
+    const dica = [op.titulo, conta && conta.nome, this.euro(op.valor_estimado) + (etapa ? ' · ' + etapa.nome : ''),
+      this._primeiroNome(op.responsavel_id), op.data_prevista_fecho ? 'Fecho previsto: ' + this.data(op.data_prevista_fecho) : 'Sem data de fecho'].filter(Boolean).join('\n');
+    return `<div class="crm-cal-op${atrasada ? ' atrasada' : ''}" draggable="true" data-op-id="${escapeAttr(op.id)}" data-crm-acao="abrir-op" data-id="${escapeAttr(op.id)}" title="${escapeAttr(dica)}">
+      <b>${escapeHtml(op.titulo)}</b><span>${escapeHtml(conta ? conta.nome : '—')} · ${this.euro(op.valor_estimado)}</span></div>`;
+  },
+  htmlCalendario() {
+    const hoje = this.hoje(), ym = this.calMes();
+    const cal = CrmLogica.calendarioDeFechos(this.opsFiltradas(true), this.idx.etapa, ym, hoje);
+    const soma = ops => ops.reduce((s, o) => s + (Number(o.valor_estimado) || 0), 0);
+    const pond = cal.doMes.reduce((s, o) => s + CrmLogica.valorPonderado(o, this.idx.etapa), 0);
+    const dias = cal.dias.map(d => {
+      const ops = cal.porDia.get(d), dow = (new Date(d + 'T00:00:00Z').getUTCDay() + 6) % 7;
+      const cls = ['crm-cal-dia', d.slice(0, 7) !== ym ? 'fora' : '', dow > 4 ? 'fim' : '', d === hoje ? 'hoje' : ''].filter(Boolean).join(' ');
+      return `<div class="${cls}" data-dia="${d}">
+        <div class="crm-cal-cab"><span class="crm-cal-num">${Number(d.slice(8, 10))}${d.slice(8, 10) === '01' ? ' ' + this.MESES[Number(d.slice(5, 7)) - 1].slice(0, 3).toLowerCase() : ''}</span>${ops.length ? `<small>${this.euro(soma(ops))}</small>` : ''}</div>
+        <div class="crm-cal-corpo">${ops.map(o => this.htmlCalOp(o, hoje)).join('')}</div></div>`;
+    }).join('');
+    const bandeja = (titulo, dica, lista) => lista.length
+      ? `<div class="crm-cal-bandeja"><h4 class="crm-h">${titulo} <span class="hint">(${lista.length} · ${this.euro(soma(lista))}) — ${dica}</span></h4><div class="crm-cal-chips">${lista.map(o => this.htmlCalOp(o, hoje)).join('')}</div></div>` : '';
+    const [a, m] = [ym.slice(0, 4), Number(ym.slice(5, 7)) - 1];
+    return `<div class="crm-cal-nav">
+        <button type="button" class="ib" data-crm-acao="cal-mes" data-n="-1" data-cal-nav="-1" data-tip="Mês anterior (também ao segurar um cartão por cima)" aria-label="Mês anterior">${Icones.svg('chevron-left')}</button>
+        <h3>${this.MESES[m]} ${a}</h3>
+        <button type="button" class="ib" data-crm-acao="cal-mes" data-n="1" data-cal-nav="1" data-tip="Mês seguinte (também ao segurar um cartão por cima)" aria-label="Mês seguinte">${Icones.svg('chevron-right')}</button>
+        <button type="button" class="btn btn-sm" data-crm-acao="cal-mes" data-n="0">Hoje</button>
+        <span class="crm-cal-resumo">${cal.doMes.length} a fechar neste mês · ${this.euro(soma(cal.doMes))} · ponderado ${this.euro(pond)}</span>
+      </div>
+      <div class="crm-cal">${['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'].map(s => `<div class="crm-cal-sem">${s}</div>`).join('')}${dias}</div>
+      <p class="hint" style="margin:6px 0 0;">Só aparecem as oportunidades em curso, no dia da data prevista de fecho. Arrasta um cartão para outro dia para mudar essa data; segura-o sobre ‹ ou › para ir para outro mês.</p>
+      ${bandeja('Em atraso', 'data prevista já passada, fora deste mês; arrasta para um dia', cal.atrasadas)}
+      ${bandeja('Sem data de fecho', 'arrasta para o dia previsto', cal.semData)}`;
+  },
+  // Largar um cartão num dia do calendário = mudar a data prevista de fecho (o mesmo campo da ficha e da lista).
+  async moverFecho(opId, dia) {
+    const op = this.idx.op.get(opId);
+    if (!op || op.data_prevista_fecho === dia) return;
+    if (!this.podeEditar()) { App.toast('Tens o CRM em "Só ver": não podes alterar.'); this.renderAtual(); return; }
+    if (CrmLogica.categoriaDe(op, this.idx.etapa) !== 'aberta') { App.toast('Só se muda a data prevista de fecho de oportunidades em curso.'); return; }
+    try {
+      await this.gravar('oportunidades', Object.assign({}, op, { data_prevista_fecho: dia }));
+      App.toast(`Fecho previsto de "${op.titulo}": ${this.data(dia)}`);
+      this.renderAtual();
+    } catch (err) { this.avisoErro(err); this.renderAtual(); }
   },
   // ---------- Filtros de escolha múltipla: departamento e área ----------
   htmlMulti(chave, rotulo, todos, opcoes) {

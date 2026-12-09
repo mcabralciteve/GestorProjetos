@@ -1023,6 +1023,42 @@ const CrmLogica = {
     return { url, cortado };
   },
 
+  // ---------- Calendário de fechos previstos ----------
+  // Meses como "AAAA-MM". As contas de datas fazem-se em UTC para a mudança de hora não deslocar dias.
+  somarMes(ym, n) {
+    const d = new Date(Date.UTC(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 1 + n, 1));
+    return d.toISOString().slice(0, 7);
+  },
+  // Todos os dias a mostrar no mês (semanas inteiras, de segunda a domingo), como "AAAA-MM-DD".
+  gradeDoMes(ym) {
+    const ano = Number(ym.slice(0, 4)), mes = Number(ym.slice(5, 7)) - 1;
+    const primeiro = new Date(Date.UTC(ano, mes, 1)), ultimo = new Date(Date.UTC(ano, mes + 1, 0));
+    const inicio = Date.UTC(ano, mes, 1 - ((primeiro.getUTCDay() + 6) % 7));
+    const fim = Date.UTC(ano, mes, ultimo.getUTCDate() + (7 - ((ultimo.getUTCDay() + 6) % 7) - 1));
+    const dias = [];
+    for (let t = inicio; t <= fim; t += 86400000) dias.push(new Date(t).toISOString().slice(0, 10));
+    return dias;
+  },
+  // Distribui as oportunidades EM CURSO pelo calendário: por dia da data prevista de fecho (dentro da grelha do mês), as que
+  // não têm data, e as que já passaram da data sem se verem na grelha (o mês mostrado não as inclui).
+  calendarioDeFechos(ops, etapaPorId, ym, hojeISO) {
+    const dias = this.gradeDoMes(ym), set = new Set(dias);
+    const porDia = new Map(dias.map(d => [d, []]));
+    const semData = [], atrasadas = [];
+    (ops || []).forEach(op => {
+      if (this.categoriaDe(op, etapaPorId) !== 'aberta') return;
+      const d = op.data_prevista_fecho ? String(op.data_prevista_fecho).slice(0, 10) : '';
+      if (!d) semData.push(op);
+      else if (set.has(d)) porDia.get(d).push(op);
+      else if (d < hojeISO) atrasadas.push(op);
+    });
+    const antigas = (a, b) => String(a.data_prevista_fecho).localeCompare(String(b.data_prevista_fecho));
+    atrasadas.sort(antigas);
+    const doMes = [];
+    dias.forEach(d => { if (d.slice(0, 7) === ym) doMes.push(...porDia.get(d)); });
+    return { dias, porDia, semData, atrasadas, doMes };
+  },
+
   // ---------- Formatação ----------
   euro(v) { return (Number(v) || 0).toLocaleString('pt-PT', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }); },
   data(iso) { return iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '—'; }
