@@ -2506,3 +2506,11 @@ begin
 end $$;
 
 notify pgrst, 'reload schema';
+
+-- ============================================================================
+-- (mesmo bloco de supabase/tipos_notas_obrigatorias.sql)
+-- Tipos de trabalho com "Notas obrigatórias": só acrescenta uma coluna, desmarcada por omissão.
+-- ============================================================================
+alter table public.tipos_trabalho add column if not exists notas_obrigatorias boolean not null default false;
+
+notify pgrst, 'reload schema';

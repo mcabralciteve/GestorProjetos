@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Sora:wght@600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=20261211a">
+<link rel="stylesheet" href="css/style.css?v=20261211b">
 <script>
   // Aplica o tema guardado antes da primeira pintura da página, para não haver um "flash" do
   // tema claro antes do resto da app carregar.
@@ -941,6 +941,7 @@
           <th>Ativo</th>
           <th title="Em vez de pedir horas/projeto, o Registo do Dia passa a pedir um período (início/fim) e cria uma Ausência">Cria Ausência</th>
           <th title="No registo de horas, este tipo passa a oferecer a associação a um cliente e a uma oportunidade do CRM">Comercial</th>
+          <th title="No registo de horas, este tipo só se grava com o campo Notas preenchido (para se saber em que foi gasto o tempo)">Notas obrigatórias</th>
           <th title="Atividade do orcprev que corresponde a este tipo, para enviar as horas ao orcprev (Registo do Dia → orcprev). Em branco = estas horas não são enviadas.">Atividade no orcprev</th>
           <th></th>
         </tr></thead>
@@ -1113,7 +1114,7 @@
         <button type="button" id="btnAnaliseExportar" class="ib ib-pri" data-icone="upload" data-tip="Exportar registos (Excel)…" aria-label="Exportar registos (Excel)…"><span>Exportar</span></button>
       </div>
     </div>
-    <p class="pagina-sub">Onde as equipas registam horas — por equipa, pessoa, projeto ou tipo de trabalho. Clica numa barra para filtrar por ela. Só leitura; o Administrador vê tudo, um Team Leader/Diretor vê as suas equipas.</p>
+    <p class="pagina-sub">Onde as equipas registam horas — por equipa, pessoa, projeto ou tipo de trabalho. Clica numa barra, fatia ou linha para filtrar por ela: os painéis desdobram-se (clientes, oportunidades, tarefas) conforme o que escolhes. Só leitura; o Administrador vê tudo, um Team Leader/Diretor vê as suas equipas.</p>
     <div class="filters" style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-bottom:6px;">
       <label class="zoom-label">Período <select id="anPeriodo">
         <option value="mes">Este mês</option><option value="mesAnt">Mês anterior</option><option value="trimestre">Este trimestre</option>
@@ -1122,7 +1123,7 @@
       <label class="zoom-label">Até <input type="date" id="anAte"></label>
       <label class="zoom-label">Ver por <select id="anAgrupar">
         <option value="equipa">Equipa</option><option value="departamento">Departamento</option><option value="pessoa">Pessoa</option>
-        <option value="projeto">Projeto</option><option value="tipo">Tipo de trabalho</option></select></label>
+        <option value="projeto">Projeto</option><option value="cliente">Cliente</option><option value="oportunidade">Oportunidade</option><option value="tipo">Tipo de trabalho</option></select></label>
       <label class="zoom-label">Evolução <select id="anGran"><option value="semana">por semana</option><option value="mes">por mês</option></select></label>
     </div>
     <div class="filters" style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-bottom:12px;">
@@ -1130,16 +1131,21 @@
       <label class="zoom-label">Área <select id="anEquipa"><option value="">Todas</option></select></label>
       <label class="zoom-label">Pessoa <select id="anPessoa"><option value="">Todas</option></select></label>
       <label class="zoom-label">Tipo <select id="anTipo"><option value="">Todos</option></select></label>
+      <label class="zoom-label">Cliente <select id="anCliente"><option value="">Todos</option></select></label>
+      <label class="zoom-label">Oportunidade <select id="anOportunidade"><option value="">Todas</option></select></label>
       <label class="zoom-label">Projeto <select id="anProjeto"><option value="">Todos</option></select></label>
       <button type="button" id="btnAnaliseLimpar" class="ib" data-icone="filter-off" data-tip="Limpar filtros" aria-label="Limpar filtros"></button>
     </div>
+    <div id="anMigalhas" class="an-migalhas" hidden></div>
     <div id="anKpis" class="an-kpis"></div>
     <div class="an-grelha an-grelha3" id="anGraficos">
       <div class="card" data-grafico="barras"><h3 id="anTituloBarras" style="margin-top:0;">Horas por equipa</h3><div id="anBarras"></div></div>
       <div class="card an-span2" data-grafico="evolucao"><h3 style="margin-top:0;">Evolução</h3><div id="anEvolucao"></div><div id="anLegenda" class="an-legenda"></div></div>
       <div class="card" data-grafico="tipo"><h3 style="margin-top:0;">Horas por tipo de atividade</h3><div id="anTipoDonut"></div></div>
-      <div class="card" data-grafico="pv"><h3 style="margin-top:0;">Projeto vs. outras atividades, por pessoa</h3><div id="anPessoasPV"></div></div>
-      <div class="card" data-grafico="clientes"><h3 style="margin-top:0;">Horas por cliente</h3><div id="anClientes"></div></div>
+      <div class="card" data-grafico="clientes"><h3 style="margin-top:0;">Horas por cliente <span class="hint">(projeto + atividade comercial)</span></h3><div id="anClientes"></div></div>
+      <div class="card" data-grafico="oportunidades"><h3 style="margin-top:0;">Horas por oportunidade <span class="hint">(atividade comercial)</span></h3><div id="anOportunidades"></div></div>
+      <div class="card" data-grafico="tarefas"><h3 style="margin-top:0;">Horas por tarefa <span class="hint">(de um só projeto)</span></h3><div id="anTarefas"></div></div>
+      <div class="card" data-grafico="pv"><h3 style="margin-top:0;">Horas em projeto vs. horas nas demais atividades, por pessoa</h3><div id="anPessoasPV"></div></div>
       <div class="card" data-grafico="preenchimento"><h3 style="margin-top:0;">Preenchimento do registo, por pessoa</h3><div id="anPreench"></div></div>
       <div class="card" data-grafico="previstoReal"><h3 style="margin-top:0;">Real vs. previsto, por projeto</h3><div id="anPrevReal"></div></div>
       <div class="card" data-grafico="diaSemana"><h3 style="margin-top:0;">Horas por dia da semana</h3><div id="anDiaSemana"></div></div>
@@ -1148,6 +1154,7 @@
     </div>
     <h3 style="margin-top:20px;">Detalhe</h3>
     <div class="table-scroll" style="max-height:45vh;"><table class="tabela-crud" id="anTabela"></table></div>
+    <details id="anRegistos" class="an-registos"><summary id="anRegistosTitulo">Registos</summary><div class="table-scroll" style="max-height:50vh;"><table class="tabela-crud" id="anRegistosTabela"></table></div></details>
   </div>
 </section>
 
@@ -1198,7 +1205,7 @@
         <label><span class="rotulo-campo"><span class="obrig">*</span> Horas <span class="nota" id="regHorasHint"></span></span>
           <input type="number" id="regHoras" min="0.25" step="0.25" placeholder="ex.: 2.5" required>
         </label>
-        <label><span>Notas <span style="font-weight:400;color:var(--cinza-500);">(opcional)</span></span>
+        <label><span>Notas <span id="regNotasRotulo" style="font-weight:400;color:var(--cinza-500);">(opcional)</span></span>
           <textarea id="regNotas" rows="2"></textarea>
         </label>
         <div class="barra-guardar sem-estado">
@@ -1555,7 +1562,7 @@
 <script src="js/comentarios-logica.js?v=20261101a"></script>
 <script src="js/reunioes-logica.js?v=20261126a"></script>
 <script src="js/reunioes-ata.js?v=20261111a"></script>
-<script src="js/sync.js?v=20261207b"></script>
+<script src="js/sync.js?v=20261211b"></script>
 <script src="js/gantt.js?v=20261103a"></script>
 <script src="js/capacidade.js?v=20261124a"></script>
 <script src="js/portfolio-gantt.js?v=20261101a"></script>
@@ -1564,7 +1571,7 @@
 <script src="js/reserva-pessoas.js?v=20261207a"></script>
 <script src="js/reserva-historico.js?v=20261207a"></script>
 <script src="js/backup.js?v=20261204a"></script>
-<script src="js/analise-horas.js?v=20261016b"></script>
+<script src="js/analise-horas.js?v=20261211b"></script>
 <script src="js/analise-financeira.js?v=20261130a"></script>
 <script src="js/crm-logica.js?v=20261209b"></script>
 <script src="js/crm-so-ver.js?v=20261209a"></script>
@@ -1601,6 +1608,6 @@
 <script src="js/reunioes.js?v=20261203b"></script>
 <script src="js/licencas-logica.js?v=20261116a"></script>
 <script src="js/licencas.js?v=20261203a"></script>
-<script src="js/app.js?v=20261211a"></script>
+<script src="js/app.js?v=20261211b"></script>
 </body>
 </html>

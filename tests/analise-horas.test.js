@@ -79,13 +79,61 @@ test('projeto vs outras por pessoa: ordenado por horas, com os que ficaram de fo
   assert.equal(A.projetoVsOutras([], 5).linhas.length, 0);
 });
 
-test('por cliente: só registos em projeto; sem cliente agrupa-se; fatias circulares seguidas', () => {
-  const itens = [it2('A', 5, 'Projeto', 'Alfa'), it2('B', 3, 'Projeto', 'Alfa'), it2('B', 2, 'Projeto', ''), it2('C', 9, 'Formação')];
-  const c = A.porCliente(itens, 5);
-  assert.deepEqual(c.map(x => [x.chave, x.horas]), [['Alfa', 8], ['Sem cliente', 2]]);
+test('fatias circulares seguidas, a partir de uma composição', () => {
+  const c = A.composicao([it2('A', 8, 'Projeto'), it2('B', 2, 'Formação')], i => i.tipo, 5);
   const fatias = A.fatiasCirculares(c);
   assert.equal(fatias[0].inicio, 0); assert.ok(Math.abs(fatias[1].inicio - 0.8) < 1e-9);
   assert.equal(A.fatiasCirculares([{ chave: 'x', cor: '#000', pct: 0 }]).length, 0);
+});
+
+// ---------- Desdobrar: cliente, oportunidade, tarefa ----------
+const cm = (pessoa, horas, extra) => Object.assign({ data: '2026-12-01', horas, pessoa, emProjeto: false, comercial: true, clienteKey: '', clienteNome: '', oportunidadeKey: '', oportunidade: '', tarefa: '' }, extra);
+const pj = (pessoa, horas, extra) => Object.assign({ data: '2026-12-01', horas, pessoa, emProjeto: true, comercial: false, clienteKey: '', clienteNome: '', oportunidadeKey: '', oportunidade: '', tarefa: '' }, extra);
+
+test('chave de cliente: igual entre o projeto e o registo comercial, apesar de acentos, maiúsculas e "Lda"', () => {
+  assert.equal(A.chaveCliente('Têxtil do Ave, Lda.'), A.chaveCliente('textil do ave'));
+  assert.equal(A.chaveCliente('Malhas SA'), A.chaveCliente('MALHAS'));
+  assert.equal(A.chaveCliente(''), '');
+  assert.equal(A.chaveCliente(null), '');
+});
+
+test('por cliente: projeto e comercial juntos, com a parte de cada um; sem cliente numa linha própria', () => {
+  const itens = [
+    pj('Ana', 10, { clienteKey: 'alfa', clienteNome: 'Alfa, Lda' }), cm('Milton', 4, { clienteKey: 'alfa', clienteNome: 'Alfa' }),
+    cm('Milton', 6, { clienteKey: 'beta', clienteNome: 'Beta' }), cm('Milton', 3), pj('Ana', 1),
+    { data: '2026-12-01', horas: 50, pessoa: 'Rui', emProjeto: false, comercial: false }   // trabalho interno: não conta
+  ];
+  const r = A.porCliente(itens, 10);
+  assert.deepEqual(r.linhas.map(l => [l.rotulo, l.horas, l.projeto, l.comercial]),
+    [['Alfa, Lda', 14, 10, 4], ['Beta', 6, 0, 6], [A.SEM_CLIENTE, 4, 1, 3]]);
+  assert.equal(r.total, 24); assert.equal(r.restantes, 0);
+  assert.equal(r.linhas[0].pessoas, 2);
+  assert.equal(A.porCliente(itens, 1).restantes, 2);
+});
+
+test('por oportunidade: só horas comerciais, com o cliente, e as sem oportunidade juntas', () => {
+  const itens = [
+    cm('Milton', 5, { oportunidadeKey: 'o1', oportunidade: 'ESG4TEX', clienteKey: 'alfa', clienteNome: 'Alfa' }),
+    cm('Ana', 2, { oportunidadeKey: 'o1', oportunidade: 'ESG4TEX', clienteKey: 'alfa', clienteNome: 'Alfa' }),
+    cm('Milton', 3, { oportunidadeKey: 't:loom', oportunidade: 'LOOM' }), cm('Milton', 4),
+    pj('Ana', 99, { oportunidadeKey: 'o9', oportunidade: 'Não conta' })
+  ];
+  const r = A.porOportunidade(itens, 10);
+  assert.deepEqual(r.linhas.map(l => [l.rotulo, l.horas, l.cliente, l.pessoas]),
+    [['ESG4TEX', 7, 'Alfa', 2], [A.SEM_OPORTUNIDADE, 4, '', 1], ['LOOM', 3, '', 1]]);
+  assert.equal(r.total, 14);
+  assert.equal(A.temComerciais(itens), true);
+  assert.equal(A.temComerciais([pj('Ana', 3)]), false);
+});
+
+test('por tarefa: só registos em projeto', () => {
+  const r = A.porTarefa([pj('Ana', 3, { tarefa: 'Análise' }), pj('Bruno', 2, { tarefa: 'Análise' }), pj('Ana', 1), cm('Milton', 9, { tarefa: 'X' })], 5);
+  assert.deepEqual(r.linhas.map(l => [l.rotulo, l.horas]), [['Análise', 5], [A.SEM_TAREFA, 1]]);
+});
+
+test('KPIs de cliente e oportunidade contam distintos e as horas comerciais', () => {
+  const k = A.kpis([pj('Ana', 5, { clienteKey: 'alfa' }), cm('Milton', 4, { clienteKey: 'alfa', oportunidadeKey: 'o1' }), cm('Milton', 2, { clienteKey: 'beta', oportunidadeKey: 'o2' }), cm('Milton', 1)]);
+  assert.equal(k.clientes, 2); assert.equal(k.oportunidades, 2); assert.equal(k.horasComercial, 7);
 });
 
 // ---------- Mais gráficos ----------

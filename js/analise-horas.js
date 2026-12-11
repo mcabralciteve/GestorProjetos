@@ -60,6 +60,9 @@ const AnaliseHoras = {
       horas,
       pessoas: new Set(itens.map(i => i.pessoa)).size,
       projetos: new Set(itens.filter(i => i.emProjeto).map(i => i.projeto)).size,
+      clientes: new Set(itens.filter(i => (i.emProjeto || i.comercial) && i.clienteKey).map(i => i.clienteKey)).size,
+      oportunidades: new Set(itens.filter(i => this.ehComercial(i) && i.oportunidadeKey).map(i => i.oportunidadeKey)).size,
+      horasComercial: itens.filter(i => this.ehComercial(i)).reduce((s, i) => s + i.horas, 0),
       horasProjeto,
       pctProjeto: horas ? horasProjeto / horas : 0,
     };
@@ -98,7 +101,7 @@ const AnaliseHoras = {
     return fatias.map(f => Object.assign(f, { pct: total ? f.horas / total : 0 }));
   },
 
-  // Por pessoa: horas em projeto vs. outras atividades (formação, comercial, interno…). As "max" pessoas com mais
+  // Por pessoa: horas em projeto vs. horas nas demais atividades (formação, comercial, interno…). As "max" pessoas com mais
   // horas; "restantes" diz quantas ficaram de fora.
   projetoVsOutras(itens, max) {
     const n = max || 12;
@@ -113,10 +116,60 @@ const AnaliseHoras = {
     return { linhas: todas.slice(0, n), restantes: Math.max(0, todas.length - n) };
   },
 
-  // Horas por cliente (só registos em projeto; projetos sem cliente juntam-se em "Sem cliente").
-  porCliente(itens, max) {
-    return this.composicao(itens.filter(i => i.emProjeto), i => i.cliente || 'Sem cliente', max || 8);
+  // ---------- Desdobrar: cliente, oportunidade, tarefa ----------
+  // Cada item pode trazer (além dos campos de cima) clienteKey/clienteNome (o cliente do projeto ou, nas horas comerciais, o que
+  // o registo indica), comercial (tipo de trabalho comercial), oportunidadeKey/oportunidade (só horas comerciais) e tarefa.
+  SEM_CLIENTE: 'Sem cliente indicado',
+  SEM_OPORTUNIDADE: 'Sem oportunidade indicada',
+  SEM_TAREFA: 'Sem tarefa indicada',
+
+  // Nome de cliente comparável entre projetos e registos comerciais: sem acentos, maiúsculas, pontuação nem "Lda"/"SA".
+  chaveCliente(nome) {
+    return String(nome || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+      .replace(/[.,;:()'"\-_/&]/g, ' ').replace(/\b(lda|limitada|sa|unipessoal|s a|sociedade anonima)\b/g, ' ')
+      .replace(/\s+/g, ' ').trim();
   },
+  // Horas comerciais = tipo comercial e sem projeto (um registo em projeto conta sempre como projeto).
+  ehComercial(i) { return !!i.comercial && !i.emProjeto; },
+
+  // Agrupa itens por uma chave: [{chave, rotulo, horas, projeto, comercial, pessoas}] por horas (empate: rótulo). "max" linhas; o resto
+  // só se conta em "restantes". `rotuloFn(item)` dá o texto da primeira linha vista de cada chave.
+  _agrupar(itens, chaveFn, rotuloFn, max) {
+    const m = new Map();
+    itens.forEach(i => {
+      const k = chaveFn(i);
+      const o = m.get(k) || { chave: k, rotulo: rotuloFn(i, k), horas: 0, projeto: 0, comercial: 0, _pessoas: new Set() };
+      o.horas += i.horas;
+      if (this.ehComercial(i)) o.comercial += i.horas; else o.projeto += i.horas;
+      o._pessoas.add(i.pessoa);
+      m.set(k, o);
+    });
+    const todas = [...m.values()].map(o => { const p = o._pessoas.size; delete o._pessoas; return Object.assign(o, { pessoas: p }); })
+      .sort((a, b) => b.horas - a.horas || a.rotulo.localeCompare(b.rotulo, 'pt'));
+    const n = max || 8;
+    return { linhas: todas.slice(0, n), restantes: Math.max(0, todas.length - n), total: todas.reduce((s, o) => s + o.horas, 0) };
+  },
+  // Horas por cliente: as de projeto e as de atividade comercial juntas (cada linha diz quanto é de cada). As horas sem cliente
+  // (comerciais que não o indicam, ou projetos sem cliente) juntam-se numa linha própria, que também é um sinal a corrigir.
+  porCliente(itens, max) {
+    return this._agrupar(itens.filter(i => i.emProjeto || i.comercial), i => i.clienteKey || '',
+      (i, k) => k ? (i.clienteNome || k) : this.SEM_CLIENTE, max);
+  },
+  // Horas por oportunidade (só atividade comercial). O rótulo leva o cliente quando se sabe.
+  porOportunidade(itens, max) {
+    const r = this._agrupar(itens.filter(i => this.ehComercial(i)), i => i.oportunidadeKey || '',
+      (i, k) => k ? (i.oportunidade || 'Oportunidade do registo') : this.SEM_OPORTUNIDADE, max);
+    const cliente = new Map();
+    itens.filter(i => this.ehComercial(i) && i.oportunidadeKey && i.clienteNome && !cliente.has(i.oportunidadeKey)).forEach(i => cliente.set(i.oportunidadeKey, i.clienteNome));
+    r.linhas.forEach(l => { l.cliente = cliente.get(l.chave) || ''; });
+    return r;
+  },
+  // Horas por tarefa (só registos em projeto).
+  porTarefa(itens, max) {
+    return this._agrupar(itens.filter(i => i.emProjeto), i => i.tarefa || '', (i, k) => k || this.SEM_TAREFA, max || 10);
+  },
+  // Há horas comerciais no conjunto? (decide se o painel das oportunidades aparece)
+  temComerciais(itens) { return itens.some(i => this.ehComercial(i)); },
 
   // Fatias de um gráfico circular: para cada categoria, onde começa e quanto ocupa (frações de 0 a 1).
   fatiasCirculares(fatias) {

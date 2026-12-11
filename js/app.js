@@ -318,12 +318,14 @@ const App = {
       anKpis: document.getElementById('anKpis'), anPeriodo: document.getElementById('anPeriodo'), anDe: document.getElementById('anDe'), anAte: document.getElementById('anAte'),
       anAgrupar: document.getElementById('anAgrupar'), anGran: document.getElementById('anGran'), anDept: document.getElementById('anDept'), anEquipa: document.getElementById('anEquipa'),
       anPessoa: document.getElementById('anPessoa'), anTipo: document.getElementById('anTipo'), anProjeto: document.getElementById('anProjeto'),
+      anCliente: document.getElementById('anCliente'), anOportunidade: document.getElementById('anOportunidade'), anMigalhas: document.getElementById('anMigalhas'),
+      anOportunidades: document.getElementById('anOportunidades'), anTarefas: document.getElementById('anTarefas'),
       anBarras: document.getElementById('anBarras'), anEvolucao: document.getElementById('anEvolucao'), anLegenda: document.getElementById('anLegenda'),
       anTipoDonut: document.getElementById('anTipoDonut'), anPessoasPV: document.getElementById('anPessoasPV'), anClientes: document.getElementById('anClientes'),
       anPreench: document.getElementById('anPreench'), anPrevReal: document.getElementById('anPrevReal'), anCalor: document.getElementById('anCalor'),
       anDiaSemana: document.getElementById('anDiaSemana'), anAcumulado: document.getElementById('anAcumulado'),
       btnAnaliseGraficos: document.getElementById('btnAnaliseGraficos'), painelAnaliseGraficos: document.getElementById('painelAnaliseGraficos'),
-      anTituloBarras: document.getElementById('anTituloBarras'), anTabela: document.getElementById('anTabela'),
+      anTituloBarras: document.getElementById('anTituloBarras'), anTabela: document.getElementById('anTabela'), anRegistos: document.getElementById('anRegistos'), anRegistosTitulo: document.getElementById('anRegistosTitulo'), anRegistosTabela: document.getElementById('anRegistosTabela'),
       btnAnaliseExportar: document.getElementById('btnAnaliseExportar'), btnAnaliseLimpar: document.getElementById('btnAnaliseLimpar'),
       tabBtnFinanceiro: document.getElementById('tabBtnFinanceiro'),
       tabBtnPrevisao: document.getElementById('tabBtnPrevisao'),
@@ -769,7 +771,7 @@ const App = {
       if (a.motivoRejeicao === undefined) a.motivoRejeicao = '';
     });
     if (!this.state.tiposTrabalho) this.state.tiposTrabalho = [];
-    this.state.tiposTrabalho.forEach(tt => { if (tt.criaAusencia === undefined) tt.criaAusencia = false; if (tt.comercial === undefined) tt.comercial = false; if (tt.orcprevAtividade === undefined) tt.orcprevAtividade = ''; });
+    this.state.tiposTrabalho.forEach(tt => { if (tt.criaAusencia === undefined) tt.criaAusencia = false; if (tt.comercial === undefined) tt.comercial = false; if (tt.notasObrigatorias === undefined) tt.notasObrigatorias = false; if (tt.orcprevAtividade === undefined) tt.orcprevAtividade = ''; });
     if (!this.state.utilizadores) this.state.utilizadores = [];
     if (!this.state.reservasViatura) this.state.reservasViatura = [];
     if (!this.state.historicoEquipas) this.state.historicoEquipas = [];
@@ -3718,7 +3720,7 @@ const App = {
     return [this.TIPO_TRABALHO_PROJETO, ...this.state.tiposTrabalho.filter(tt => tt.ativo).sort((a, b) => (a.ordem || 0) - (b.ordem || 0))];
   },
   novoTipoTrabalhoObj(nome) {
-    return { id: crypto.randomUUID(), nome: nome || 'Novo tipo', cor: '#64748b', ativo: true, criaAusencia: false, comercial: false, orcprevAtividade: '', ordem: this.state.tiposTrabalho.length };
+    return { id: crypto.randomUUID(), nome: nome || 'Novo tipo', cor: '#64748b', ativo: true, criaAusencia: false, comercial: false, notasObrigatorias: false, orcprevAtividade: '', ordem: this.state.tiposTrabalho.length };
   },
   adicionarTipoTrabalho() {
     this.state.tiposTrabalho.push(this.novoTipoTrabalhoObj('Novo tipo'));
@@ -3733,10 +3735,13 @@ const App = {
     this.renderTabelaTiposTrabalho();
     this.renderRegistoDia();
   },
+  // Tipos com "Notas obrigatórias" (ex.: Outras atividades): sem notas não se grava. Devolve o aviso, ou '' se está tudo bem.
+  AVISO_NOTAS_OBRIGATORIAS: 'Para este tipo de trabalho as Notas são obrigatórias: indica em que foi gasto o tempo.',
+  faltamNotas(tipo, notas) { return !!(tipo && tipo.notasObrigatorias) && !String(notas || '').trim(); },
   atualizarTipoTrabalho(id, campo, valor) {
     const tt = this.state.tiposTrabalho.find(x => x.id === id);
     if (!tt) return;
-    tt[campo] = (campo === 'ativo' || campo === 'criaAusencia' || campo === 'comercial') ? !!valor : valor;
+    tt[campo] = (campo === 'ativo' || campo === 'criaAusencia' || campo === 'comercial' || campo === 'notasObrigatorias') ? !!valor : valor;
     this.persist();
     this.renderTabelaTiposTrabalho();
     this.renderRegistoDia();
@@ -6127,10 +6132,12 @@ const App = {
         <td style="text-align:center;"><input type="checkbox" ${tt.ativo ? 'checked' : ''} data-campo="ativo"></td>
         <td style="text-align:center;"><input type="checkbox" ${tt.criaAusencia ? 'checked' : ''} data-campo="criaAusencia" title="No Registo do Dia, este tipo pode ser registado por DIAS (período início/fim; cria uma Ausência, a mesma coisa que Feriados &amp; Ausências, que a Capacidade já usa) ou só por HORAS de um dia (fica um registo normal, sem projeto)."></td>
         <td style="text-align:center;"><input type="checkbox" ${tt.comercial ? 'checked' : ''} data-campo="comercial" ${Sync.temComercial === false ? 'disabled' : ''} title="${Sync.temComercial === false ? 'Corre primeiro supabase/registo_comercial.sql no Supabase.' : 'No registo de horas, este tipo oferece a associação a um cliente e a uma oportunidade do CRM.'}"></td>
+        <td style="text-align:center;"><input type="checkbox" ${tt.notasObrigatorias ? 'checked' : ''} data-campo="notasObrigatorias" ${Sync.temNotasObrig === false ? 'disabled' : ''} title="${Sync.temNotasObrig === false ? 'Corre primeiro supabase/tipos_notas_obrigatorias.sql no Supabase.' : 'No registo de horas, este tipo só se grava com o campo Notas preenchido (para se saber em que foi gasto o tempo).'}"></td>
         <td><select data-campo="orcprevAtividade" ${Sync.temOrcprevTipos === false ? 'disabled' : ''} title="${Sync.temOrcprevTipos === false ? 'Corre primeiro supabase/orcprev_integracao.sql no Supabase.' : 'Atividade do orcprev para onde vão as horas deste tipo. Em branco = não são enviadas ao orcprev.'}"><option value="">— não enviar —</option>${OrcprevLogica.ATIVIDADES.map(([cod, nome]) => `<option value="${cod}" ${tt.orcprevAtividade === cod ? 'selected' : ''}>${escapeHtml(nome)}</option>`).join('')}</select></td>
         <td class="col-acoes"><button class="btn-icon" title="Eliminar">🗑</button></td>`;
       tr.querySelector('[data-campo="orcprevAtividade"]').addEventListener('change', (e) => this.atualizarTipoTrabalho(tt.id, 'orcprevAtividade', e.target.value));
       tr.querySelector('[data-campo="comercial"]').addEventListener('change', (e) => this.atualizarTipoTrabalho(tt.id, 'comercial', e.target.checked));
+      tr.querySelector('[data-campo="notasObrigatorias"]').addEventListener('change', (e) => this.atualizarTipoTrabalho(tt.id, 'notasObrigatorias', e.target.checked));
       tr.querySelector('[data-campo="nome"]').addEventListener('change', (e) => this.atualizarTipoTrabalho(tt.id, 'nome', e.target.value));
       tr.querySelector('[data-campo="cor"]').addEventListener('change', (e) => this.atualizarTipoTrabalho(tt.id, 'cor', e.target.value));
       tr.querySelector('[data-campo="ativo"]').addEventListener('change', (e) => this.atualizarTipoTrabalho(tt.id, 'ativo', e.target.checked));
@@ -7430,6 +7437,8 @@ const App = {
     const e = this.els;
     const tipo = this.tipoTrabalhoPorId(e.regTipo.value || null);
     e.regProjetoWrap.style.display = tipo.requerProjeto ? '' : 'none';
+    const rotNotas = document.getElementById('regNotasRotulo');
+    if (rotNotas) { rotNotas.textContent = tipo.notasObrigatorias ? '(obrigatório)' : '(opcional)'; rotNotas.style.color = tipo.notasObrigatorias ? 'var(--vermelho)' : ''; }
     // Tipos comerciais: associação opcional a cliente/oportunidade do CRM (montada uma vez; volta a limpar-se ao guardar).
     if (e.regComercialWrap) {
       const comercial = !!tipo.comercial && !tipo.criaAusencia;
@@ -7570,6 +7579,7 @@ const App = {
       }
       this.invalidarIndiceRegistos();
     } else if (campo === 'notas') {
+      if (this.faltamNotas(this.tipoTrabalhoPorId(r.tipoTrabalhoId || null), valor)) { this.toast(this.AVISO_NOTAS_OBRIGATORIAS); this.renderTabelaRegistos(); return; }
       r.notas = valor.trim(); campos.notas = r.notas;
     } else {
       return;
@@ -7704,6 +7714,12 @@ const App = {
       if (!pessoa || !data || !horas || horas <= 0) {
         e.regMsg.textContent = 'Preenche pessoa, data e horas.';
         e.regMsg.style.color = 'var(--vermelho)';
+        return;
+      }
+      if (this.faltamNotas(tipo, notas)) {
+        e.regMsg.textContent = this.AVISO_NOTAS_OBRIGATORIAS;
+        e.regMsg.style.color = 'var(--vermelho)';
+        e.regNotas.focus();
         return;
       }
       if (!this.recursosPermitidosRegisto().some(r => r.nome === pessoa)) {
@@ -8595,7 +8611,7 @@ const App = {
         <p class="hint" id="blocoIntervaloHint" style="margin:2px 0 8px;"></p>
       </div>
       <div id="blocoHorasWrap"><label>Horas <input type="number" id="blocoHoras" min="0.25" step="0.25" value="${horasDefeito}"></label></div>
-      <label><span>Notas <span style="font-weight:400;color:var(--cinza-500);">(opcional)</span></span>
+      <label><span>Notas <span id="blocoNotasRotulo" style="font-weight:400;color:var(--cinza-500);">(opcional)</span></span>
         <textarea id="blocoNotas" rows="2">${escapeHtml(registoExistente ? registoExistente.notas : '')}</textarea>
       </label>
       <div class="barra-guardar" style="justify-content:space-between;">
@@ -8669,6 +8685,8 @@ const App = {
       const comercial = !!tipo.comercial && !tipo.criaAusencia;
       wrapComercial.style.display = comercial ? '' : 'none';
       if (comercial && !rcModal) rcModal = this.montarAssociacaoComercial(wrapComercial, registoExistente || {});
+      const lblNotas = m.querySelector('#blocoNotasRotulo');
+      if (lblNotas) lblNotas.textContent = tipo.notasObrigatorias ? '(obrigatório)' : '(opcional)';
       wrapDuracao.style.display = escolheDuracao ? '' : 'none';
       hintDuracao.textContent = !escolheDuracao ? '' : (porDias
         ? 'Cria uma ausência para esses dias (as tuas passam por aprovação do Team Leader/Diretor).'
@@ -8700,6 +8718,7 @@ const App = {
       if (!this.anoDataPlausivel(data)) { this.toast('Indica uma data válida.'); return; }
       const tipo = resolverTipoSelecionado();
       const notas = m.querySelector('#blocoNotas').value.trim();
+      if (this.faltamNotas(tipo, notas)) { this.toast(this.AVISO_NOTAS_OBRIGATORIAS); m.querySelector('#blocoNotas').focus(); return; }
 
       if (tipo.criaAusencia && !registoExistente && !this.escopoAusenciasPermitido().some(r => r.id === recurso.id)) { this.toast('Não podes marcar ausências para esta pessoa.'); return; }
       if (tipo.criaAusencia && !registoExistente && modoDias()) {
@@ -10579,14 +10598,20 @@ const App = {
   // Team Leaders/Diretores: um Administrador vê tudo; os outros só os registos das pessoas das
   // equipas que lideram (recursosDaMinhaLideranca), em qualquer projeto. Só leitura; as contas
   // vivem em js/analise-horas.js (testado à parte).
-  filtrosAnalise: { preset: 'mes', de: '', ate: '', dept: '', equipa: '', pessoa: '', tipo: '', projeto: '', agrupar: 'equipa', gran: 'semana' },
+  filtrosAnalise: { preset: 'mes', de: '', ate: '', dept: '', equipa: '', pessoa: '', tipo: '', cliente: '', oportunidade: '', projeto: '', agrupar: 'equipa', gran: 'semana' },
   ANALISE_DIMENSOES: {
     equipa: { chave: i => i.equipaId || '__sem__', filtro: 'equipa', titulo: 'equipa' },
     departamento: { chave: i => i.deptId || '__sem__', filtro: 'dept', titulo: 'departamento' },
     pessoa: { chave: i => i.pessoa, filtro: 'pessoa', titulo: 'pessoa' },
     projeto: { chave: i => i.projetoKey || '__sem__', filtro: 'projeto', titulo: 'projeto' },
+    cliente: { chave: i => App.chaveClienteAnalise(i), filtro: 'cliente', titulo: 'cliente' },
+    oportunidade: { chave: i => App.chaveOportunidadeAnalise(i), filtro: 'oportunidade', titulo: 'oportunidade' },
     tipo: { chave: i => i.tipoKey, filtro: 'tipo', titulo: 'tipo de trabalho' }
   },
+  // Cliente/oportunidade de um item: horas internas não têm cliente (não é falta de preenchimento); horas comerciais sem oportunidade
+  // indicada, sim — ficam numa linha própria para se ver quanto tempo ainda não diz a quê se dedicou.
+  chaveClienteAnalise(i) { return i.clienteKey || ((i.emProjeto || i.comercial) ? '__sem__' : '__interno__'); },
+  chaveOportunidadeAnalise(i) { return i.oportunidadeKey || (AnaliseHoras.ehComercial(i) ? '__sem__' : '__fora__'); },
   podeVerAnalise() { return this.souAdmin() || this.souLiderDeAlgumaEquipa(); },
   analiseRecursosEscopo() { return this.souAdmin() ? this.state.recursos : this.recursosDaMinhaLideranca(); },
   // Registos do período (dentro do que o papel deixa ver), já com departamento/equipa/tipo/projeto
@@ -10598,7 +10623,7 @@ const App = {
     const admin = this.souAdmin();
     const idsEscopo = new Set(this.analiseRecursosEscopo().map(r => r.id));
     const porNome = new Map(this.state.recursos.map(r => [r.nome, r]));
-    const rotulos = { equipa: new Map(), departamento: new Map(), pessoa: new Map(), projeto: new Map(), tipo: new Map() };
+    const rotulos = { equipa: new Map(), departamento: new Map(), pessoa: new Map(), projeto: new Map(), tipo: new Map(), cliente: new Map(), oportunidade: new Map() };
     const itens = [];
     // Registos antigos só trazem o código interno do projeto; os recentes trazem também o id. Para o mesmo projeto não
     // aparecer duas vezes (nos filtros, nos gráficos e no "real vs. previsto"), a chave é sempre o id do projeto
@@ -10619,8 +10644,16 @@ const App = {
       const nomeProj = projReal ? projReal.nome : (r.projetoNome || '');
       const clienteProj = projReal ? (projReal.cliente || '') : (r.cliente || '');
       const projetoRotulo = emProjeto ? this.montarRotuloProjeto(clienteProj, nomeProj, idInt) : 'Sem projeto';
+      // Cliente: o do projeto ou, nas horas comerciais (sem projeto), o que o registo indica. Oportunidade: só nas horas comerciais.
+      const comercial = !!tipo.comercial;
+      const clienteNome = emProjeto ? clienteProj : (comercial ? (r.cliente || '') : '');
+      const opComercial = comercial && !emProjeto;
       const i = {
         registo: r, data: r.data, horas: parseFloat(r.horas) || 0, pessoa: r.pessoa,
+        comercial, clienteNome, clienteKey: AnaliseHoras.chaveCliente(clienteNome),
+        oportunidade: opComercial ? (r.oportunidadeTexto || '') : '',
+        oportunidadeKey: opComercial ? (r.crmOportunidadeId || (r.oportunidadeTexto ? 't:' + AnaliseHoras.chaveCliente(r.oportunidadeTexto) : '')) : '',
+        tarefa: emProjeto ? (r.tarefaNome || '') : '',
         equipaId: org.equipaId, equipa: org.equipaNome, deptId: org.deptId, dept: org.deptNome,
         projetoKey: emProjeto ? (projReal ? projReal.id : (r.projetoId || r.projetoIdInterno)) : '', projeto: projetoRotulo, emProjeto, cliente: emProjeto ? clienteProj : '',
         tipoKey: tipo.id || '__projeto__', tipo: tipo.nome
@@ -10631,6 +10664,8 @@ const App = {
         if (f.pessoa && i.pessoa !== f.pessoa) return;
         if (f.tipo && i.tipoKey !== f.tipo) return;
         if (f.projeto && (i.projetoKey || '__sem__') !== f.projeto) return;
+        if (f.cliente && this.chaveClienteAnalise(i) !== f.cliente) return;
+        if (f.oportunidade && this.chaveOportunidadeAnalise(i) !== f.oportunidade) return;
       }
       itens.push(i);
       rotulos.equipa.set(i.equipaId || '__sem__', i.equipa);
@@ -10638,6 +10673,10 @@ const App = {
       rotulos.pessoa.set(i.pessoa, i.pessoa);
       rotulos.projeto.set(i.projetoKey || '__sem__', i.projeto);
       rotulos.tipo.set(i.tipoKey, i.tipo);
+      const kc = this.chaveClienteAnalise(i);
+      if (!rotulos.cliente.has(kc)) rotulos.cliente.set(kc, kc === '__sem__' ? AnaliseHoras.SEM_CLIENTE : kc === '__interno__' ? 'Sem cliente (trabalho interno)' : i.clienteNome);
+      const ko = this.chaveOportunidadeAnalise(i);
+      if (!rotulos.oportunidade.has(ko)) rotulos.oportunidade.set(ko, ko === '__sem__' ? AnaliseHoras.SEM_OPORTUNIDADE : ko === '__fora__' ? 'Fora da atividade comercial' : (i.oportunidade || 'Oportunidade do registo'));
     });
     return { itens, rotulos };
   },
@@ -10655,19 +10694,31 @@ const App = {
     e.anPessoa.innerHTML = '<option value="">Todas</option>' + this.opcoesPessoasPorDepartamento(rec, r => r.nome);
     e.anPessoa.value = rec.some(r => r.nome === f.pessoa) ? f.pessoa : ''; f.pessoa = e.anPessoa.value;
     // Opções de Tipo/Projeto: tudo o que existe nos registos deste âmbito (independente do período).
-    const base = this.itensAnalise({ de: '0000-01-01', ate: '9999-12-31', comFiltros: false }).rotulos;
+    const baseAn = this.itensAnalise({ de: '0000-01-01', ate: '9999-12-31', comFiltros: false });
+    const base = baseAn.rotulos;
     const ordenar = (m) => [...m.entries()].sort((a, b) => a[1].localeCompare(b[1], 'pt'));
     e.anTipo.innerHTML = '<option value="">Todos</option>' + ordenar(base.tipo).map(([k, n]) => `<option value="${escapeAttr(k)}">${escapeHtml(n)}</option>`).join('');
     e.anTipo.value = base.tipo.has(f.tipo) ? f.tipo : ''; f.tipo = e.anTipo.value;
     e.anProjeto.innerHTML = '<option value="">Todos</option>' + ordenar(base.projeto).map(([k, n]) => `<option value="${escapeAttr(k)}">${escapeHtml(n)}</option>`).join('');
     e.anProjeto.value = base.projeto.has(f.projeto) ? f.projeto : ''; f.projeto = e.anProjeto.value;
+    // Cliente: os clientes reais (do projeto ou indicados nas horas comerciais). Oportunidade: só as das horas comerciais, e só as do
+    // cliente escolhido quando há um.
+    const especial = k => k === '__sem__' || k === '__interno__' || k === '__fora__';
+    e.anCliente.innerHTML = '<option value="">Todos</option>' + ordenar(new Map([...base.cliente].filter(([k]) => !especial(k)))).map(([k, n]) => `<option value="${escapeAttr(k)}">${escapeHtml(n)}</option>`).join('');
+    e.anCliente.value = base.cliente.has(f.cliente) && !especial(f.cliente) ? f.cliente : ''; f.cliente = e.anCliente.value;
+    const opsOpcoes = new Map();
+    baseAn.itens.filter(i => AnaliseHoras.ehComercial(i) && i.oportunidadeKey && (!f.cliente || this.chaveClienteAnalise(i) === f.cliente))
+      .forEach(i => { if (!opsOpcoes.has(i.oportunidadeKey)) opsOpcoes.set(i.oportunidadeKey, (i.oportunidade || 'Oportunidade do registo') + (i.clienteNome ? ' — ' + i.clienteNome : '')); });
+    e.anOportunidade.innerHTML = '<option value="">Todas</option>' + ordenar(opsOpcoes).map(([k, n]) => `<option value="${escapeAttr(k)}">${escapeHtml(n)}</option>`).join('');
+    e.anOportunidade.value = opsOpcoes.has(f.oportunidade) ? f.oportunidade : ''; f.oportunidade = e.anOportunidade.value;
+    this.renderMigalhasAnalise();
 
     this.aplicarVisibilidadeGraficosAnalise();
     const dim = this.ANALISE_DIMENSOES[f.agrupar] || this.ANALISE_DIMENSOES.equipa;
     e.anTituloBarras.textContent = `Horas por ${dim.titulo}`;
     if (f.de > f.ate) {
       e.anKpis.innerHTML = '<p class="hint">A data inicial é depois da final.</p>';
-      e.anBarras.innerHTML = e.anEvolucao.innerHTML = e.anLegenda.innerHTML = e.anTabela.innerHTML = '';
+      e.anBarras.innerHTML = e.anEvolucao.innerHTML = e.anLegenda.innerHTML = e.anTabela.innerHTML = e.anRegistosTabela.innerHTML = ''; e.anRegistos.hidden = true;
       this.limparGraficosAnalise('');
       return;
     }
@@ -10676,10 +10727,11 @@ const App = {
     const k = AnaliseHoras.kpis(itens);
     const kpi = (valor, texto) => `<div class="an-kpi"><b>${valor}</b><span>${texto}</span></div>`;
     e.anKpis.innerHTML = kpi(this.formatarHorasAnalise(k.horas), 'Horas registadas') + kpi(k.pessoas, 'Pessoas') + kpi(k.projetos, 'Projetos') +
-      kpi(Math.round(k.pctProjeto * 100) + '%', 'Horas em projeto');
+      kpi(Math.round(k.pctProjeto * 100) + '%', 'Horas em projeto') +
+      (k.horasComercial > 0 ? kpi(this.formatarHorasAnalise(k.horasComercial), 'Horas comerciais') + kpi(k.clientes, 'Clientes') + kpi(k.oportunidades, 'Oportunidades') : '');
     if (!itens.length) {
       const vazio = '<p class="hint">Sem registos neste período/filtro.</p>';
-      e.anBarras.innerHTML = vazio; e.anEvolucao.innerHTML = ''; e.anLegenda.innerHTML = ''; e.anTabela.innerHTML = '';
+      e.anBarras.innerHTML = vazio; e.anEvolucao.innerHTML = ''; e.anLegenda.innerHTML = ''; e.anTabela.innerHTML = ''; e.anRegistosTabela.innerHTML = ''; e.anRegistos.hidden = true;
       this.limparGraficosAnalise(vazio);
       this.renderPreenchimentoAnalise(rec, f, hoje);    // quem não registou nada também conta (0%)
       return;
@@ -10720,6 +10772,8 @@ const App = {
       <tbody>${linhas}</tbody>
       <tfoot><tr><td><b>Total</b></td><td><b>${this.formatarHorasAnalise(k.horas)}</b></td><td>100%</td><td>${k.pessoas}</td><td>${k.projetos}</td></tr></tfoot>`;
 
+    this.renderRegistosAnalise(itens);
+
     // ---- Painéis extra (independentes de "Ver por"; respeitam todos os filtros do ecrã) ----
     const horas = h => this.formatarHorasAnalise(h);
     // 1) Horas por tipo de atividade — gráfico circular + legenda (clicar filtra por esse tipo).
@@ -10741,29 +10795,30 @@ const App = {
           </div>`).join('')}</div>
       </div>`;
 
-    // 2) Por pessoa: horas em projeto vs. outras atividades (clicar filtra pela pessoa).
+    // 2) Por pessoa: horas em projeto vs. horas nas demais atividades (clicar filtra pela pessoa).
     const pv = AnaliseHoras.projetoVsOutras(itens, 12);
     const topoPv = pv.linhas[0] ? pv.linhas[0].total || 1 : 1;
     const COR_PROJETO = AnaliseHoras.PALETA[0], COR_OUTRAS = AnaliseHoras.PALETA[1];
     e.anPessoasPV.innerHTML = pv.linhas.map(l => `
-      <div class="an-linha" role="button" tabindex="0" data-an-pessoa="${escapeAttr(l.pessoa)}" title="${escapeAttr(l.pessoa)} — ${horas(l.projeto)} em projeto, ${horas(l.outras)} noutras atividades. Clica para filtrar.">
+      <div class="an-linha" role="button" tabindex="0" data-an-pessoa="${escapeAttr(l.pessoa)}" title="${escapeAttr(l.pessoa)} — ${horas(l.projeto)} em projeto, ${horas(l.outras)} nas demais atividades. Clica para filtrar.">
         <span class="an-rot">${escapeHtml(l.pessoa)}</span>
         <span class="an-barra"><span class="an-pv" style="width:${Math.max(2, l.total / topoPv * 100)}%">${l.projeto ? `<i style="flex:${l.projeto};background:${COR_PROJETO}"></i>` : ''}${l.outras ? `<i style="flex:${l.outras};background:${COR_OUTRAS}"></i>` : ''}</span></span>
         <span class="an-val">${horas(l.total)} · ${Math.round(l.projeto / (l.total || 1) * 100)}% projeto</span>
       </div>`).join('') +
-      `<div class="an-legenda"><span><i style="background:${COR_PROJETO}"></i>Em projeto</span><span><i style="background:${COR_OUTRAS}"></i>Outras atividades</span></div>` +
+      `<div class="an-legenda"><span><i style="background:${COR_PROJETO}"></i>Horas em projeto</span><span><i style="background:${COR_OUTRAS}"></i>Horas nas demais atividades</span></div>` +
       (pv.restantes ? `<p class="hint" style="margin:6px 6px 0;">+ ${pv.restantes} pessoa(s) com menos horas, só na tabela do Excel exportado.</p>` : '');
 
-    // 3) Horas por cliente (só registos em projeto).
-    const clientes = AnaliseHoras.porCliente(itens, 8);
-    const topoCli = clientes[0] ? clientes[0].horas || 1 : 1;
-    const totalCli = clientes.reduce((s, c) => s + c.horas, 0) || 1;
-    e.anClientes.innerHTML = clientes.length ? clientes.map(c => `
-      <div class="an-linha an-linha-fixa" title="${escapeAttr(c.chave)} — ${horas(c.horas)}">
-        <span class="an-rot">${escapeHtml(c.chave)}</span>
-        <span class="an-barra"><i style="width:${Math.max(2, c.horas / topoCli * 100)}%;background:${c.cor}"></i></span>
-        <span class="an-val">${horas(c.horas)} · ${Math.round(c.horas / totalCli * 100)}%</span>
-      </div>`).join('') : '<p class="hint">Sem horas em projeto neste período/filtro.</p>';
+    // 3) Desdobrar: clientes (projeto + atividade comercial), oportunidades (comerciais) e tarefas (de um só projeto). Clicar filtra e os
+    //    outros painéis acompanham. As oportunidades e as tarefas só aparecem quando há com que as preencher.
+    const cli = AnaliseHoras.porCliente(itens, 10);
+    e.anClientes.innerHTML = this.htmlLinhasDesdobro(cli, 'an-cliente', 'Sem horas de projeto nem comerciais neste período/filtro.') +
+      (() => { const sem = cli.linhas.find(l => !l.chave && l.comercial > 0); return sem ? `<p class="hint" style="margin:6px 6px 0;">⚠ ${horas(sem.comercial)} de atividade comercial sem cliente indicado: convém indicá-lo ao registar as horas.</p>` : ''; })();
+    const mostraOp = !this.analiseGraficoOculto('oportunidades') && AnaliseHoras.temComerciais(itens);
+    this.mostrarCartaoAnalise('oportunidades', mostraOp);
+    if (mostraOp) e.anOportunidades.innerHTML = this.htmlLinhasDesdobro(AnaliseHoras.porOportunidade(itens, 10), 'an-oportunidade', 'Sem horas comerciais neste período/filtro.');
+    const mostraTar = !this.analiseGraficoOculto('tarefas') && k.projetos === 1;
+    this.mostrarCartaoAnalise('tarefas', mostraTar);
+    if (mostraTar) e.anTarefas.innerHTML = this.htmlLinhasDesdobro(AnaliseHoras.porTarefa(itens, 12), null, 'Sem horas em projeto neste período/filtro.');
 
     // ---- Gráficos extra (só se estiverem visíveis) ----
     this.renderPreenchimentoAnalise(rec, f, hoje);
@@ -10781,8 +10836,10 @@ const App = {
     { key: 'barras', label: 'Horas por equipa / pessoa / projeto… (segundo "Ver por")' },
     { key: 'evolucao', label: 'Evolução no tempo' },
     { key: 'tipo', label: 'Horas por tipo de atividade' },
-    { key: 'pv', label: 'Projeto vs. outras atividades, por pessoa' },
-    { key: 'clientes', label: 'Horas por cliente' },
+    { key: 'pv', label: 'Horas em projeto vs. horas nas demais atividades, por pessoa' },
+    { key: 'clientes', label: 'Horas por cliente (projeto + atividade comercial)' },
+    { key: 'oportunidades', label: 'Horas por oportunidade (aparece quando há atividade comercial)' },
+    { key: 'tarefas', label: 'Horas por tarefa (aparece ao escolher um só projeto)' },
     { key: 'preenchimento', label: 'Preenchimento do registo, por pessoa' },
     { key: 'previstoReal', label: 'Real vs. previsto (e vendido), por projeto' },
     { key: 'calor', label: 'Mapa de calor: pessoa × período' },
@@ -10797,7 +10854,7 @@ const App = {
   analiseGraficoOculto(key) { return this.analiseGraficosOcultosSet().has(key); },
   aplicarVisibilidadeGraficosAnalise() {
     const ocultos = this.analiseGraficosOcultosSet();
-    document.querySelectorAll('#anGraficos [data-grafico]').forEach(c => { c.hidden = ocultos.has(c.dataset.grafico); });
+    document.querySelectorAll('#anGraficos [data-grafico]').forEach(c => { c.hidden = ocultos.has(c.dataset.grafico) || this.CARTOES_CONTEXTUAIS_ANALISE.includes(c.dataset.grafico); });
   },
   renderPainelGraficosAnalise() {
     const painel = this.els.painelAnaliseGraficos;
@@ -10827,7 +10884,7 @@ const App = {
   },
   limparGraficosAnalise(texto) {
     const e = this.els;
-    [e.anTipoDonut, e.anPessoasPV, e.anClientes, e.anPreench, e.anPrevReal, e.anCalor, e.anDiaSemana, e.anAcumulado].forEach(el => { if (el) el.innerHTML = texto || ''; });
+    [e.anTipoDonut, e.anPessoasPV, e.anClientes, e.anOportunidades, e.anTarefas, e.anPreench, e.anPrevReal, e.anCalor, e.anDiaSemana, e.anAcumulado].forEach(el => { if (el) el.innerHTML = texto || ''; });
   },
   // Horas esperadas de uma pessoa num período: 8h por dia útil, sem fins de semana, feriados nem ausências.
   horasEsperadasPeriodo(recursoId, deISO, ateISO) {
@@ -10951,14 +11008,86 @@ const App = {
   },
 
 
-  // Clicar numa fatia/linha dos painéis extra filtra por esse tipo ou por essa pessoa.
+  // Os cartões "contextuais" (oportunidades, tarefas) começam escondidos e só se mostram quando há com que os preencher.
+  CARTOES_CONTEXTUAIS_ANALISE: ['oportunidades', 'tarefas'],
+  mostrarCartaoAnalise(chave, mostrar) {
+    const c = document.querySelector(`#anGraficos [data-grafico="${chave}"]`);
+    if (c) c.hidden = !mostrar;
+  },
+  // Linhas de um painel de desdobro (cliente/oportunidade/tarefa): barra empilhada projeto + atividade comercial, e clicar filtra
+  // (atributo "data-<atrib>"; sem atrib ou sem chave a linha é só informação).
+  htmlLinhasDesdobro(r, atrib, vazio) {
+    if (!r.linhas.length) return `<p class="hint">${escapeHtml(vazio)}</p>`;
+    const P = AnaliseHoras.PALETA, horas = h => this.formatarHorasAnalise(h);
+    const topo = r.linhas[0].horas || 1;
+    const temP = r.linhas.some(l => l.projeto > 0), temC = r.linhas.some(l => l.comercial > 0);
+    const linhas = r.linhas.map(l => {
+      const filtravel = !!(atrib && l.chave);
+      const parte = [l.projeto ? `${horas(l.projeto)} em projeto` : '', l.comercial ? `${horas(l.comercial)} em atividade comercial` : ''].filter(Boolean).join(', ');
+      const dica = `${l.rotulo}${l.cliente ? ' (' + l.cliente + ')' : ''} — ${horas(l.horas)}${temP && temC && parte ? ' (' + parte + ')' : ''} · ${l.pessoas} pessoa(s)${filtravel ? '. Clica para filtrar.' : ''}`;
+      return `<div class="an-linha${filtravel ? '' : ' an-linha-fixa'}"${filtravel ? ` role="button" tabindex="0" data-${atrib}="${escapeAttr(l.chave)}"` : ''} title="${escapeAttr(dica)}">
+        <span class="an-rot">${escapeHtml(l.rotulo)}${l.cliente ? `<small class="an-rot-sub">${escapeHtml(l.cliente)}</small>` : ''}</span>
+        <span class="an-barra"><span class="an-pv" style="width:${Math.max(2, l.horas / topo * 100)}%">${l.projeto ? `<i style="flex:${l.projeto};background:${P[0]}"></i>` : ''}${l.comercial ? `<i style="flex:${l.comercial};background:${P[1]}"></i>` : ''}</span></span>
+        <span class="an-val">${horas(l.horas)} · ${Math.round(l.horas / (r.total || 1) * 100)}%</span>
+      </div>`;
+    }).join('');
+    const leg = temP && temC ? `<div class="an-legenda"><span><i style="background:${P[0]}"></i>Em projeto</span><span><i style="background:${P[1]}"></i>Atividade comercial</span></div>` : '';
+    return linhas + leg + (r.restantes ? `<p class="hint" style="margin:6px 6px 0;">+ ${r.restantes} com menos horas: escolhe um filtro para os ver.</p>` : '');
+  },
+  // Registos que compõem os números (com as notas: é aí que se vê em que foi gasto o tempo). Abre sozinho quando há filtros de
+  // drill-down (pessoa, tipo, cliente, oportunidade, projeto); sem filtros fica fechado, mas à mão.
+  renderRegistosAnalise(itens) {
+    const e = this.els, f = this.filtrosAnalise;
+    const MAX = 300;
+    const ordenados = [...itens].sort((a, b) => b.data.localeCompare(a.data) || a.pessoa.localeCompare(b.pessoa, 'pt'));
+    const exigeNotas = i => !!this.tipoTrabalhoPorId(i.registo.tipoTrabalhoId || null).notasObrigatorias;
+    const semNotas = ordenados.filter(i => !String(i.registo.notas || '').trim());
+    const semNotasObrig = semNotas.filter(exigeNotas).length;
+    const drill = !!(f.pessoa || f.tipo || f.cliente || f.oportunidade || f.projeto);
+    e.anRegistos.hidden = !ordenados.length;
+    if (!ordenados.length) { e.anRegistosTabela.innerHTML = ''; return; }
+    if (drill && !e.anRegistos.dataset.fechadoPeloUtilizador) e.anRegistos.open = true;
+    e.anRegistosTitulo.innerHTML = `Registos (${ordenados.length})` + (semNotas.length ? ` <span class="hint">· ${semNotas.length} sem notas${semNotasObrig ? `, <b style="color:var(--vermelho)">${semNotasObrig} de tipos com notas obrigatórias</b>` : ''}</span>` : '');
+    const aonde = i => i.emProjeto ? `${i.projeto}${i.tarefa ? ' · ' + i.tarefa : ''}` : [i.clienteNome, i.oportunidade].filter(Boolean).join(' · ');
+    e.anRegistosTabela.innerHTML = `<thead><tr><th>Data</th><th>Pessoa</th><th>Tipo</th><th>Projeto / cliente · oportunidade</th><th>Horas</th><th>Notas</th></tr></thead><tbody>` +
+      ordenados.slice(0, MAX).map(i => {
+        const notas = String(i.registo.notas || '').trim();
+        const falta = !notas;
+        return `<tr><td>${escapeHtml(DateUtil.formatShort(DateUtil.parseISO(i.data)))}</td><td>${escapeHtml(i.pessoa)}</td><td>${escapeHtml(i.tipo)}</td><td>${escapeHtml(aonde(i))}</td><td>${this.formatarHorasAnalise(i.horas)}</td>
+          <td>${falta ? `<span class="hint"${exigeNotas(i) ? ' style="color:var(--vermelho);"' : ''}>— sem notas${exigeNotas(i) ? ' (obrigatórias)' : ''}</span>` : escapeHtml(notas)}</td></tr>`;
+      }).join('') + `</tbody>` + (ordenados.length > MAX ? `<tfoot><tr><td colspan="6" class="hint">Mostram-se os ${MAX} mais recentes de ${ordenados.length}: restringe com os filtros para ver os restantes.</td></tr></tfoot>` : '');
+  },
+  // "A ver: Tipo: Atividade comercial › Cliente: X" — os filtros ativos, cada um com ✕ para o tirar.
+  renderMigalhasAnalise() {
+    const e = this.els, f = this.filtrosAnalise;
+    const nome = sel => (sel && sel.selectedOptions[0] ? sel.selectedOptions[0].textContent : '');
+    const chips = [['dept', 'Direção', e.anDept], ['equipa', 'Área', e.anEquipa], ['pessoa', 'Pessoa', e.anPessoa], ['tipo', 'Tipo', e.anTipo],
+      ['cliente', 'Cliente', e.anCliente], ['oportunidade', 'Oportunidade', e.anOportunidade], ['projeto', 'Projeto', e.anProjeto]]
+      .filter(([k]) => f[k]).map(([k, rot, sel]) => `<button type="button" class="an-chip" data-an-limpar="${k}" title="Tirar este filtro">${rot}: <b>${escapeHtml(nome(sel))}</b> ✕</button>`);
+    e.anMigalhas.hidden = !chips.length;
+    e.anMigalhas.innerHTML = chips.length ? `<span class="hint">A ver:</span>${chips.join('<span class="an-chip-sep">›</span>')}` : '';
+  },
+  // Clicar numa fatia/linha dos painéis extra filtra por esse tipo, pessoa, cliente ou oportunidade.
   filtrarPainelExtra(ev) {
     if (ev.type === 'keydown' && ev.key !== 'Enter' && ev.key !== ' ') return;
     const f = this.filtrosAnalise;
     const t = ev.target.closest('[data-an-tipo]');
     if (t) { ev.preventDefault(); f.tipo = t.dataset.anTipo; this.renderAnalise(); return; }
     const p = ev.target.closest('[data-an-pessoa]');
-    if (p) { ev.preventDefault(); f.pessoa = p.dataset.anPessoa; this.renderAnalise(); }
+    if (p) { ev.preventDefault(); f.pessoa = p.dataset.anPessoa; this.renderAnalise(); return; }
+    const c = ev.target.closest('[data-an-cliente]');
+    if (c) { ev.preventDefault(); f.cliente = c.dataset.anCliente; f.oportunidade = ''; this.renderAnalise(); return; }
+    const o = ev.target.closest('[data-an-oportunidade]');
+    if (o) { ev.preventDefault(); f.oportunidade = o.dataset.anOportunidade; this.renderAnalise(); }
+  },
+  // Tirar um filtro pelo seu "✕". Tirar a Direção tira também a Área e a Pessoa (que dependem dela).
+  tirarFiltroAnalise(k) {
+    const f = this.filtrosAnalise;
+    if (k === 'dept') Object.assign(f, { dept: '', equipa: '', pessoa: '' });
+    else if (k === 'equipa') Object.assign(f, { equipa: '', pessoa: '' });
+    else if (k === 'cliente') Object.assign(f, { cliente: '', oportunidade: '' });
+    else f[k] = '';
+    this.renderAnalise();
   },
   aplicarFiltrosAnalise(origem) {
     const e = this.els;
@@ -10970,13 +11099,15 @@ const App = {
     f.agrupar = e.anAgrupar.value; f.gran = e.anGran.value;
     Object.assign(f, this.reagirMudancaFiltroOrg(anterior, { dept: e.anDept.value, equipa: e.anEquipa.value, pessoa: e.anPessoa.value }));
     f.tipo = e.anTipo.value; f.projeto = e.anProjeto.value;
+    if (origem === e.anCliente) f.oportunidade = '';
+    f.cliente = e.anCliente.value; if (origem !== e.anCliente) f.oportunidade = e.anOportunidade.value;
     this.renderAnalise();
   },
   // Clicar numa barra passa a filtrar por essa categoria (uma equipa também fixa o seu departamento).
   filtrarPelaBarra(chave) {
     const f = this.filtrosAnalise;
     const dim = this.ANALISE_DIMENSOES[f.agrupar];
-    if (!dim || chave === '__sem__') { this.toast('Esta linha não se pode usar como filtro.'); return; }
+    if (!dim || chave === '__sem__' || chave === '__interno__' || chave === '__fora__') { this.toast('Esta linha não se pode usar como filtro.'); return; }
     if (dim.filtro === 'equipa') {
       const eq = this.state.equipas.find(x => x.id === chave);
       f.dept = eq && eq.departamentoId ? eq.departamentoId : '__sem__'; f.pessoa = '';
@@ -10985,7 +11116,7 @@ const App = {
     this.renderAnalise();
   },
   limparFiltrosAnalise() {
-    Object.assign(this.filtrosAnalise, { preset: 'mes', dept: '', equipa: '', pessoa: '', tipo: '', projeto: '' });
+    Object.assign(this.filtrosAnalise, { preset: 'mes', dept: '', equipa: '', pessoa: '', tipo: '', cliente: '', oportunidade: '', projeto: '' });
     this.renderAnalise();
   },
   // Texto livre de um CSV: neutraliza células que o Excel interpretaria como fórmula (=, +, -, @).
@@ -12834,7 +12965,7 @@ const App = {
     if (e.btnGuardarOcupacao) e.btnGuardarOcupacao.addEventListener('click', () => this.guardarLimiaresOcupacao());
     if (e.btnAlocSemHoras) e.btnAlocSemHoras.addEventListener('click', () => this.abrirModalAlocacoesSemHoras());
     if (e.anKpis) {
-      [e.anPeriodo, e.anDe, e.anAte, e.anAgrupar, e.anGran, e.anDept, e.anEquipa, e.anPessoa, e.anTipo, e.anProjeto]
+      [e.anPeriodo, e.anDe, e.anAte, e.anAgrupar, e.anGran, e.anDept, e.anEquipa, e.anPessoa, e.anTipo, e.anCliente, e.anOportunidade, e.anProjeto]
         .forEach(el => el.addEventListener('change', () => this.aplicarFiltrosAnalise(el)));
       e.btnAnaliseLimpar.addEventListener('click', () => this.limparFiltrosAnalise());
       e.btnAnaliseExportar.addEventListener('click', () => this.abrirModalExportarRegistos());
@@ -12847,7 +12978,9 @@ const App = {
         e.painelAnaliseGraficos.addEventListener('click', (ev) => ev.stopPropagation());
         document.addEventListener('click', () => e.painelAnaliseGraficos.classList.remove('aberto'));
       }
-      [e.anTipoDonut, e.anPessoasPV].forEach(el => { el.addEventListener('click', ev => this.filtrarPainelExtra(ev)); el.addEventListener('keydown', ev => this.filtrarPainelExtra(ev)); });
+      [e.anTipoDonut, e.anPessoasPV, e.anClientes, e.anOportunidades].forEach(el => { el.addEventListener('click', ev => this.filtrarPainelExtra(ev)); el.addEventListener('keydown', ev => this.filtrarPainelExtra(ev)); });
+      e.anRegistos.addEventListener('toggle', () => { if (e.anRegistos.open) delete e.anRegistos.dataset.fechadoPeloUtilizador; else e.anRegistos.dataset.fechadoPeloUtilizador = '1'; });
+      e.anMigalhas.addEventListener('click', ev => { const b = ev.target.closest('[data-an-limpar]'); if (b) this.tirarFiltroAnalise(b.dataset.anLimpar); });
       e.anBarras.addEventListener('click', aoEscolherBarra);
       e.anBarras.addEventListener('keydown', aoEscolherBarra);
     }
