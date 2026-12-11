@@ -2,6 +2,7 @@
 import type { ItemAgenda, ItemPasso, ResumoDia } from './logica.ts';
 import type { ItemAprovacao, ItemFollowup, ItemOportunidade } from './extras.ts';
 import type { ItemAcao } from './reunioes.ts';
+import type { ItemInteresse } from './interesses.ts';
 
 export interface EmailMontado { assunto: string; texto: string; html: string }
 
@@ -51,6 +52,11 @@ function linhaOportunidade(o: ItemOportunidade): Linha {
   return { titulo: o.titulo, detalhe: [o.conta, o.etapa, euro(o.valor), fecho].filter(Boolean).join(' · '), destaque: o.ultrapassado };
 }
 
+function linhaInteresse(i: ItemInteresse): Linha {
+  const rever = i.atrasado ? `rever desde ${dm(i.rever)}` : 'rever hoje';
+  return { titulo: i.titulo, detalhe: [i.empresa, i.natureza, rever].filter(Boolean).join(' · '), destaque: i.atrasado };
+}
+
 interface Seccao { titulo: string; linhas: Linha[]; total: number }
 
 function seccoes(r: ResumoDia): Seccao[] {
@@ -63,6 +69,7 @@ function seccoes(r: ResumoDia): Seccao[] {
     { titulo: 'Pedidos de ausência por aprovar', linhas: corta(r.aprovacoes ?? [], MAX_PASSOS).map(linhaAprovacao), total: (r.aprovacoes ?? []).length },
     { titulo: 'Comercial — follow-ups', linhas: corta(r.followups ?? [], MAX_PASSOS).map(linhaFollowup), total: (r.followups ?? []).length },
     { titulo: 'Comercial — oportunidades a fechar', linhas: corta(r.oportunidades ?? [], MAX_PASSOS).map(linhaOportunidade), total: (r.oportunidades ?? []).length },
+    { titulo: 'Interesses de I&D para rever', linhas: corta(r.interesses ?? [], MAX_PASSOS).map(linhaInteresse), total: (r.interesses ?? []).length },
     { titulo: 'Nos próximos dias', linhas: corta(r.proximas, MAX_TAREFAS).map(i => linhaTarefa(i, `começa a ${dm(i.inicio)}`)), total: r.proximas.length },
   ];
   return todas.filter(s => s.total > 0);
@@ -76,6 +83,7 @@ export function assuntoDoResumo(r: ResumoDia): string {
   if (r.acoes?.length) partes.push(`${r.acoes.length} ação(ões) de reuniões`);
   if (r.aprovacoes?.length) partes.push(`${r.aprovacoes.length} por aprovar`);
   if (r.followups?.length) partes.push(`${r.followups.length} follow-up(s)`);
+  if (r.interesses?.length) partes.push(`${r.interesses.length} interesse(s) de I&D`);
   return `O teu resumo de hoje${partes.length ? ' — ' + partes.join(', ') : ''}`;
 }
 

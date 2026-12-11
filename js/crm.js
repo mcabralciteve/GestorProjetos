@@ -31,7 +31,7 @@ const Crm = {
   },
   ABAS: {
     crmDashboard: 'crmDashboardCorpo', crmOportunidades: 'crmOportunidadesCorpo', crmContas: 'crmContasCorpo', crmContactos: 'crmContactosCorpo',
-    crmPropostas: 'crmPropostasCorpo', crmFollowups: 'crmFollowupsCorpo', crmFunil: 'crmFunilCorpo'
+    crmPropostas: 'crmPropostasCorpo', crmFollowups: 'crmFollowupsCorpo', crmFunil: 'crmFunilCorpo', crmInteresses: 'crmInteressesCorpo'
   },
   ORIGENS: ['Cliente existente', 'Recomendação', 'Evento / feira', 'Prospeção ativa', 'Candidatura / aviso', 'Parceiro', 'Outro'],
   TIPOS_INTERACAO: { chamada: '📞 Chamada', reuniao: '🤝 Reunião', email: '✉️ Email', visita: '🏢 Visita', outro: '📝 Outro' },
@@ -294,7 +294,8 @@ const Crm = {
     const el = document.getElementById(this.ABAS[aba]);
     if (!el) return;
     this.ligarEventos(el, aba);
-    if (typeof CrmSoVer !== 'undefined') CrmSoVer.observar(el, true);
+    // Interesses de I&D: quem tem o CRM em "Só ver" continua a poder registar (ver js/interesses.js).
+    if (typeof CrmSoVer !== 'undefined' && aba !== 'crmInteresses') CrmSoVer.observar(el, true);
     if (!this.carregado) {
       el.innerHTML = this.vazioHtml('A carregar o CRM…');
       App.mostrarCarregamento('A carregar o CRM…');
@@ -317,7 +318,8 @@ const Crm = {
       crmContactos: () => this.renderContactos(el),
       crmPropostas: () => this.renderPropostas(el),
       crmFollowups: () => this.renderFollowups(el),
-      crmFunil: () => this.renderFunil(el)
+      crmFunil: () => this.renderFunil(el),
+      crmInteresses: () => Interesses.renderAba()
     })[aba]();
   },
   renderAtual() {
@@ -2017,6 +2019,8 @@ const Crm = {
     if (bDel) bDel.addEventListener('click', async () => {
       if (this.d.oportunidades.some(o => o.conta_id === id)) { App.toast('Esta conta tem oportunidades — elimina-as primeiro (ou passa a conta a "Inativo").'); return; }
       if (Object.values(App.state.projetos).some(p => p.contaId === id)) { App.toast('Esta conta é o cliente de um ou mais projetos — muda-lhes o cliente primeiro (ou passa a conta a "Inativo").'); return; }
+      const { count: nInt } = await supabaseClient.from(Interesses.TABELA).select('id', { count: 'exact', head: true }).eq('conta_id', id);
+      if (nInt) { App.toast('Esta conta tem interesses de I&D registados — elimina-os ou passa a conta a "Inativo".'); return; }
       if (!confirm('Eliminar esta conta, os seus contactos, interações e follow-ups? Não se pode desfazer.')) return;
       try { await this.apagar('contas', id); App.fecharModal(); this.renderAtual(); } catch (err) { this.avisoErro(err); }
     });
@@ -2031,8 +2035,10 @@ const Crm = {
       <h4 class="crm-h">Interações</h4><div id="ctSecInt"></div>
       <h4 class="crm-h">Reuniões</h4><div id="ctSecReu"></div>
       <h4 class="crm-h">Follow-ups</h4><div id="ctSecTar"></div>
+      <h4 class="crm-h">Interesses de I&amp;D</h4><div id="ctSecIntId"></div>
       <h4 class="crm-h">Horas comerciais</h4><div id="ctSecHoras"></div>`;
     this.secHorasComerciais(raiz.querySelector('#ctSecHoras'), { contaId });
+    Interesses.secConta(raiz.querySelector('#ctSecIntId'), contaId);
     this.secContactos(raiz.querySelector('#ctSecCont'), contaId);
     this.secOportunidadesDaConta(raiz.querySelector('#ctSecOp'), contaId);
     this.secProjetosDaConta(raiz.querySelector('#ctSecProj'), contaId);
@@ -2324,8 +2330,9 @@ const Crm = {
           <button type="button" class="btn btn-sm" data-crm-acao="funil-novo" data-chave="motivos" data-tipo="${escapeAttr(t.id)}">+ Motivo de perda</button>
         </section>`;
       }).join('')}
-      <button type="button" class="btn" data-crm-acao="funil-novo-tipo" style="margin-top:12px;">+ Novo tipo de oportunidade</button><div id="orcParametros"></div>`;
+      <button type="button" class="btn" data-crm-acao="funil-novo-tipo" style="margin-top:12px;">+ Novo tipo de oportunidade</button><div id="orcParametros"></div><div id="intTemas"></div>`;
     if (typeof Orc !== 'undefined') Orc.renderParametros(el.querySelector('#orcParametros'));
+    Interesses.renderTemas(el.querySelector('#intTemas'));
     if (!el._funilLigado) {
       el._funilLigado = true;
       el.addEventListener('change', ev => { const c = ev.target.closest('[data-funil]'); if (c) this.alterarFunil(c); });
@@ -3090,6 +3097,8 @@ A previsão de faturas "por rubricas" passa a usar este orçamento.`)) return;
         const { error } = await supabaseClient.from(this.TABELAS[tabela]).update({ conta_id: manterId }).eq('conta_id', outraId);
         if (error) throw error;
       }
+      const { error: eInt } = await supabaseClient.from(Interesses.TABELA).update({ conta_id: manterId }).eq('conta_id', outraId);
+      if (eInt) throw eInt;
     }
     const preenchida = Object.assign({}, manter);
     outrasIds.map(id => this.idx.conta.get(id)).forEach(o => ['numero_giaf', 'nif', 'setor', 'dimensao', 'morada', 'website', 'responsavel_id'].forEach(k => { if (!preenchida[k] && o[k]) preenchida[k] = o[k]; }));

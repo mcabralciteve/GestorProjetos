@@ -545,6 +545,7 @@ const App = {
       Crm.atualizarContagemFollowups();
       Reunioes.carregarEmFundo();
       Licencas.carregarEmFundo();
+      Interesses.carregarEmFundo();
       OrcprevEstado.aoEntrar();
       this._backup.lidoEm = 0;
       this.verEstadoBackup();
@@ -553,6 +554,7 @@ const App = {
       Crm.limpar();
       Reunioes.limpar();
       Licencas.limpar();
+      Interesses.limpar();
       ReservaClientes.limpar();
       ReservaPessoas.reiniciar();
       this.filtrosReservas = null;
@@ -4896,6 +4898,7 @@ const App = {
     { key: 'equipaDiasIncompletos', label: 'Registos incompletos da equipa (Team Leader/Diretor/Admin)' },
     { key: 'consultoresRisco', label: 'Consultores em risco de sobre-alocação (Gestor/Admin)' },
     { key: 'crmComercial', label: 'Comercial: as minhas oportunidades e follow-ups (Team Leader/Diretor/Admin)' },
+    { key: 'interessesID', label: 'Interesses de I&D: registar e os que tenho para rever' },
     { key: 'saidasPorResolver', label: 'Saídas por resolver: pessoas que saem e o que tens de passar (Gestor/Team Leader/Diretor/Admin)' }
   ],
   // Visível para quem gere projetos OU lidera equipas (ou é Administrador) — ao contrário dos dois grupos acima, que são só de um deles.
@@ -5053,6 +5056,11 @@ const App = {
   // Soma tudo o que já é mostrado nos cartões do Dashboard num único número, para o sino da topbar
   // — não introduz nenhum critério novo, só agrega os já existentes (registo incompleto, next
   // steps atrasados, e para quem gere algo, faturação a vencer e sobre-alocação).
+  // Interesses de I&D de que sou responsável com a data "Rever em" já chegada (ver js/interesses.js).
+  interessesARever() {
+    const eu = (this.perfilAtual() || {}).recursoId;
+    return eu && Interesses.carregado ? InteressesLogica.aRever(Interesses.d.interesses, DateUtil.todayISO(), eu).length : 0;
+  },
   contarNotificacoes() {
     const perfil = this.perfilAtual();
     const meuRecurso = perfil ? this.state.recursos.find(r => r.id === perfil.recursoId) : null;
@@ -5062,6 +5070,7 @@ const App = {
     n += Reunioes.acoesAtrasadas();
     if (Crm.podeVer()) n += Crm.followupsAtrasados;
     if (Licencas.podeVer()) n += Licencas.contarParaAprovar(); // licenças por aprovar pelo Diretor
+    n += this.interessesARever();
     if (this.souAdmin() || this.souGestorDeAlgumProjeto()) {
       n += this.faturasAVencerCount();
       n += this.consultoresRiscoCount();
@@ -5104,6 +5113,8 @@ const App = {
     if (passosAtrasados) itens.push({ key: 'meusPassos', texto: `${passosAtrasados} next step(s) atrasado(s)`, sub: 'Os meus Next Steps' });
     const acoesAtrasadas = Reunioes.acoesAtrasadas();
     if (acoesAtrasadas) itens.push({ key: 'minhasAcoes', texto: `${acoesAtrasadas} ação(ões) de reuniões em atraso`, sub: 'As minhas ações de reuniões' });
+    const intRever = this.interessesARever();
+    if (intRever) itens.push({ key: 'interessesRever', texto: `${intRever} interesse(s) de I&D para rever`, sub: Crm.podeVer() ? 'Comercial → Interesses I&D' : 'Início → Interesses de I&D' });
     if (Crm.podeVer() && Crm.followupsAtrasados) itens.push({ key: 'crmFollowups', texto: `${Crm.followupsAtrasados} follow-up(s) comercial(is) em atraso`, sub: 'Comercial → Follow-ups' });
     if (Licencas.podeVer()) {
       const lic = Licencas.contarParaAprovar();
@@ -5146,6 +5157,7 @@ const App = {
   irParaCartaoDashboard(key) {
     // Follow-ups do CRM não são um cartão do Dashboard: levam ao separador respetivo.
     if (key === 'crmFollowups') { this.irParaAba('crmFollowups'); return; }
+    if (key === 'interessesRever') { Interesses.verARever(); return; }
     if (key === 'licencasAprovar') { Licencas.verParaAprovar(); return; }
     if (key === 'backup') {
       this.irParaAba('definicoes');
@@ -5321,6 +5333,12 @@ const App = {
         if (!Crm._aCarregar) Crm.carregar().catch(() => {}).finally(() => { if (this.abaAtiva === 'dashboard') this.renderDashboard(); });
       } else corpo = Crm.htmlCartaoInicio();
       html += this.cartaoDashboard('💼 Comercial', corpo, null, 'crmComercial');
+    }
+
+    if (!ocultos.has('interessesID')) {
+      // Para toda a gente: quem visita empresas regista aqui o interesse, mesmo sem acesso ao CRM.
+      if (!Interesses.carregado && !Interesses.erro) Interesses.carregarEmFundo();
+      html += this.cartaoDashboard('💡 Interesses de I&D', Interesses.htmlCartaoInicio(), null, 'interessesID');
     }
 
     if (gestorOuAdmin && !ocultos.has('faturacaoAVencer')) {
@@ -11437,7 +11455,7 @@ const App = {
   },
 
   // ---------- Abas ----------
-  gruposAbas: { dashboard: 'inicio', reunioes: 'planeamento', crmDashboard: 'comercial', crmOportunidades: 'comercial', crmContas: 'comercial', crmContactos: 'comercial', crmPropostas: 'comercial', crmFollowups: 'comercial', crmFunil: 'configuracoes', gantt: 'planeamento', projetos: 'planeamento', portefolio: 'planeamento', acompanhamento: 'planeamento', alocacoes: 'equipa', capacidade: 'equipa', feriados: 'equipa', ausencias: 'equipa', dia: 'horas', registo: 'horas', analise: 'horas', orcprevEstado: 'horas', faturacao: 'faturacao', financeiro: 'faturacao', previsao: 'faturacao', viaturas: 'viaturas', viaturasHistorico: 'viaturas', licencas: 'ativos', recursos: 'configuracoes', tiposTrabalho: 'configuracoes', orcprev: 'configuracoes', definicoes: 'configuracoes' },
+  gruposAbas: { dashboard: 'inicio', reunioes: 'planeamento', crmDashboard: 'comercial', crmOportunidades: 'comercial', crmContas: 'comercial', crmContactos: 'comercial', crmPropostas: 'comercial', crmFollowups: 'comercial', crmInteresses: 'comercial', crmFunil: 'configuracoes', gantt: 'planeamento', projetos: 'planeamento', portefolio: 'planeamento', acompanhamento: 'planeamento', alocacoes: 'equipa', capacidade: 'equipa', feriados: 'equipa', ausencias: 'equipa', dia: 'horas', registo: 'horas', analise: 'horas', orcprevEstado: 'horas', faturacao: 'faturacao', financeiro: 'faturacao', previsao: 'faturacao', viaturas: 'viaturas', viaturasHistorico: 'viaturas', licencas: 'ativos', recursos: 'configuracoes', tiposTrabalho: 'configuracoes', orcprev: 'configuracoes', definicoes: 'configuracoes' },
   primeiroTabDoGrupo: { inicio: 'dashboard', comercial: 'crmDashboard', planeamento: 'gantt', equipa: 'alocacoes', horas: 'dia', faturacao: 'faturacao', viaturas: 'viaturas', ativos: 'licencas', configuracoes: 'recursos' },
   // "Reuniões" aparece nos submenus de Comercial e de Planeamento (é o mesmo ecrã): fica no grupo de onde se veio, ou no último usado.
   ultimoGrupoReunioes: 'planeamento',
@@ -11654,7 +11672,8 @@ const App = {
     { k: 'proximas', rotulo: 'Tarefas que começam nos próximos 7 dias' },
     { k: 'aprovacoes', rotulo: 'Pedidos de ausência por aprovar', so: 'decisor' },
     { k: 'followups', rotulo: 'Comercial — follow-ups', so: 'crm' },
-    { k: 'oportunidades', rotulo: 'Comercial — oportunidades a fechar', so: 'crm' }
+    { k: 'oportunidades', rotulo: 'Comercial — oportunidades a fechar', so: 'crm' },
+    { k: 'interesses', rotulo: 'Interesses de I&D para rever (de que sou responsável)' }
   ],
   abrirModalMinhaConta() {
     const perfil = this.perfilAtual();
@@ -12805,6 +12824,7 @@ const App = {
     if (bCancelarAlteracao) bCancelarAlteracao.addEventListener('click', () => this.cancelarAlteracaoReserva());
     ReservaClientes.ligar();
     ReservaPessoas.ligar();
+    Interesses.ligar();
     this.ligarHistoricoReservas();
     if (e.reservaProjeto) e.reservaProjeto.addEventListener('change', () => this.preencherAutomaticosReserva());
     if (e.reservaTipoAssociacao) e.reservaTipoAssociacao.addEventListener('change', () => { this.renderFormReservaViatura(); this.preencherAutomaticosReserva(); });

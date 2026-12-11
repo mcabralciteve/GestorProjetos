@@ -13,6 +13,7 @@ import { ehDiaUtil, formatarDia, hojeEmLisboa, horaAtualEmLisboa } from '../lemb
 import { montarEmail } from './email.ts';
 import type { CrmConta, CrmEtapa, CrmOportunidade, CrmTarefa, Departamento, Equipa } from './extras.ts';
 import type { Reuniao } from './reunioes.ts';
+import type { Interesse } from './interesses.ts';
 import {
   aplicarPreferencias, indexarAgenda, indexarRegistadas, resumoDoDia, resumoVazio, totalItens,
   type Ausencia, type Passo, type Projeto, type RegistoHoras, type Tarefa, type TarefaRecurso,
@@ -79,9 +80,19 @@ Deno.serve(async (req) => {
   try {
     reunioes = await lerTudo<Reuniao>((de, ate) => db.from('reunioes').select('id,titulo,data_hora,estado,projeto_id,projeto_nome,cliente,oportunidade_titulo,pontos').neq('estado', 'cancelada').range(de, ate));
   } catch (_) { reunioes = undefined; }
+  // Interesses de I&D a rever (supabase/crm_interesses.sql). Sem a tabela (ou se falhar), o resumo segue sem a secção.
+  let interesses;
+  try {
+    const [lista, contas] = await Promise.all([
+      lerTudo<Interesse>((de, ate) => db.from('crm_interesses').select('id,titulo,conta_id,empresa_nome,natureza,responsavel_id,rever_em,estado')
+        .eq('estado', 'aberto').lte('rever_em', hoje).range(de, ate)),
+      comercial ? Promise.resolve(comercial.contas) : lerTudo<CrmConta>((de, ate) => db.from('crm_contas').select('id,nome').range(de, ate)),
+    ]);
+    interesses = { lista, contas };
+  } catch (_) { interesses = undefined; }
   const contexto = {
     indice: indexarAgenda(projetos, tarefas, atribuicoes), ausencias, passos, projetos, tarefas, registadas: indexarRegistadas(registos),
-    org: { recursos, equipas, departamentos }, comercial, reunioes,
+    org: { recursos, equipas, departamentos }, comercial, reunioes, interesses,
   };
 
   const candidatos = elegiveis(recursos, p.apenas, cfg?.lembretes_piloto_ativo === true);

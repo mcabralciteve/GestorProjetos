@@ -12,6 +12,7 @@ import {
   type ContextoAprovacao, type ContextoComercial, type ItemAprovacao, type ItemFollowup, type ItemOportunidade,
 } from './extras.ts';
 import { acoesDeReunioes, type ItemAcao, type Reuniao } from './reunioes.ts';
+import { interessesARever, type Interesse, type ItemInteresse } from './interesses.ts';
 
 export interface Ausencia { recurso_id: string; data_inicio: string; data_fim: string; estado: string; tipo?: string | null }
 export interface Passo {
@@ -28,6 +29,8 @@ export interface ResumoDia {
   hoje: ItemAgenda[]; atrasadas: ItemAgenda[]; proximas: ItemAgenda[]; passos: ItemPasso[];
   // Ações decididas em reuniões e atribuídas à pessoa (ver reunioes.ts); em falta = vazio.
   acoes?: ItemAcao[];
+  // Interesses de I&D de que é responsável, com a data "Rever em" já chegada (ver interesses.ts); em falta = vazio.
+  interesses?: ItemInteresse[];
   // Só para quem tem papel de chefia (ver extras.ts); em falta = vazio.
   aprovacoes?: ItemAprovacao[]; followups?: ItemFollowup[]; oportunidades?: ItemOportunidade[];
 }
@@ -108,6 +111,8 @@ export interface ContextoResumo {
   comercial?: ContextoComercial;
   // Reuniões (não canceladas) com as suas ações; em falta (módulo não instalado) = sem a secção.
   reunioes?: Reuniao[];
+  // Interesses de I&D em aberto com "Rever em" até hoje (e os nomes das contas); em falta (tabela por criar) = sem a secção.
+  interesses?: { lista: Interesse[]; contas: { id: string; nome: string }[] };
 }
 
 // Tudo o que a pessoa deve ver hoje. Tudo vazio se estiver ausente (de férias não se manda nada).
@@ -143,11 +148,12 @@ export function resumoDoDia(rec: { id: string; nome: string; acesso?: string | n
   const aprovacoes = c.org ? aprovacoesPendentes(pessoa, c.ausencias, c.org) : [];
   const comercial = c.org && c.comercial && temAcessoCrm(pessoa, c.org.equipas, c.org.departamentos)
     ? resumoComercial(rec, hojeISO, c.comercial, c.diasAFrente ?? 7) : { followups: [], oportunidades: [] };
-  return { hoje, atrasadas, proximas, passos, acoes, aprovacoes, followups: comercial.followups, oportunidades: comercial.oportunidades };
+  const interesses = c.interesses ? interessesARever(rec, hojeISO, c.interesses.lista, c.interesses.contas) : [];
+  return { hoje, atrasadas, proximas, passos, acoes, aprovacoes, followups: comercial.followups, oportunidades: comercial.oportunidades, interesses };
 }
 
 // Aplica as escolhas da pessoa ("A minha conta"): uma secção marcada false fica vazia. Em falta = ligada.
-export const CHAVES_SECCOES = ['hoje', 'atrasadas', 'passos', 'acoes', 'proximas', 'aprovacoes', 'followups', 'oportunidades'] as const;
+export const CHAVES_SECCOES = ['hoje', 'atrasadas', 'passos', 'acoes', 'proximas', 'aprovacoes', 'followups', 'oportunidades', 'interesses'] as const;
 export function aplicarPreferencias(r: ResumoDia, prefs: Record<string, boolean> | null | undefined): ResumoDia {
   if (!prefs) return r;
   const copia: ResumoDia = { ...r };
@@ -157,8 +163,8 @@ export function aplicarPreferencias(r: ResumoDia, prefs: Record<string, boolean>
 
 export const resumoVazio = (r: ResumoDia) =>
   !r.hoje.length && !r.atrasadas.length && !r.proximas.length && !r.passos.length && !(r.acoes?.length) &&
-  !(r.aprovacoes?.length) && !(r.followups?.length) && !(r.oportunidades?.length);
+  !(r.aprovacoes?.length) && !(r.followups?.length) && !(r.oportunidades?.length) && !(r.interesses?.length);
 
 export const totalItens = (r: ResumoDia) =>
   r.hoje.length + r.atrasadas.length + r.proximas.length + r.passos.length + (r.acoes?.length ?? 0) +
-  (r.aprovacoes?.length ?? 0) + (r.followups?.length ?? 0) + (r.oportunidades?.length ?? 0);
+  (r.aprovacoes?.length ?? 0) + (r.followups?.length ?? 0) + (r.oportunidades?.length ?? 0) + (r.interesses?.length ?? 0);

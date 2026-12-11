@@ -14,6 +14,7 @@ Cada secção só aparece se tiver conteúdo; quem não tem nada, ou está ausen
 | Pedidos de ausência por aprovar | só para quem decide: o Administrador (todos), o líder da equipa e o diretor do departamento (os da sua equipa/departamento, nunca o próprio pedido) |
 | Comercial — follow-ups | só para quem vê o Comercial (Administrador, diretores, líderes): os seus follow-ups por fazer até hoje, os atrasados primeiro |
 | Comercial — oportunidades a fechar | idem: as suas oportunidades em curso com fecho previsto ultrapassado ou nos próximos 7 dias, com valor |
+| Interesses de I&D para rever | para **toda a gente** (com ou sem CRM): os interesses de I&D em aberto de que é responsável com a data "Rever em" já chegada, os mais antigos primeiro (Comercial → Interesses I&D; `supabase/crm_interesses.sql`) |
 
 Cada lista mostra no máximo 8 tarefas / 10 next steps ("… e mais N"). As horas registadas só contam registos
 ligados à tarefa por id. Cada pessoa pode desligar estes emails, ou escolher só as secções que quer, em **A minha conta** (guarda em

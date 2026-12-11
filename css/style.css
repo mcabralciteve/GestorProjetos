@@ -1409,3 +1409,20 @@ td .reu-estado[class*="lic-estado"]{white-space:nowrap;}
 /* Balão (data-tip) dos botões: o filtro do hover do .ib-pri cria um contexto de empilhamento que prendia o balão por baixo do cabeçalho fixo das tabelas; ao passar o rato, o botão sobe. */
 .ib[data-tip]:hover{z-index:60;}
 .sel-projeto-fatura{max-width:270px;font:inherit;}
+
+/* ---------- Interesses de I&D (js/interesses.js) ---------- */
+.row-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;min-width:0;}
+.row-3>label{min-width:0;}
+.row-3 input,.row-3 select{min-width:0;width:100%;}
+@media (max-width:700px){.row-3{grid-template-columns:1fr;}}
+.int-temas-campo{margin:6px 0 10px;}
+.int-temas{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;}
+.int-tema{display:inline-flex;align-items:center;gap:0;user-select:none;}
+.int-tema input{position:absolute;opacity:0;pointer-events:none;width:0;height:0;}
+.int-tema:has(input:focus-visible){outline:2px solid var(--azul);outline-offset:2px;}
+.int-tema:has(input:disabled){cursor:default;opacity:.85;}
+.int-atalhos{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px;}
+.int-procura{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 12px;}
+.int-procura .chip-projeto{padding:4px 11px;font-size:11.5px;}
+.int-kpi-alerta{border-color:var(--vermelho);}
+.int-kpi-alerta b{color:var(--vermelho);}
