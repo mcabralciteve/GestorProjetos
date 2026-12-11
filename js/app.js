@@ -555,6 +555,7 @@ const App = {
       Reunioes.limpar();
       Licencas.limpar();
       Interesses.limpar();
+      Calls.limpar();
       ReservaClientes.limpar();
       ReservaPessoas.reiniciar();
       this.filtrosReservas = null;
@@ -11455,7 +11456,7 @@ const App = {
   },
 
   // ---------- Abas ----------
-  gruposAbas: { dashboard: 'inicio', reunioes: 'planeamento', crmDashboard: 'comercial', crmOportunidades: 'comercial', crmContas: 'comercial', crmContactos: 'comercial', crmPropostas: 'comercial', crmFollowups: 'comercial', crmInteresses: 'comercial', crmFunil: 'configuracoes', gantt: 'planeamento', projetos: 'planeamento', portefolio: 'planeamento', acompanhamento: 'planeamento', alocacoes: 'equipa', capacidade: 'equipa', feriados: 'equipa', ausencias: 'equipa', dia: 'horas', registo: 'horas', analise: 'horas', orcprevEstado: 'horas', faturacao: 'faturacao', financeiro: 'faturacao', previsao: 'faturacao', viaturas: 'viaturas', viaturasHistorico: 'viaturas', licencas: 'ativos', recursos: 'configuracoes', tiposTrabalho: 'configuracoes', orcprev: 'configuracoes', definicoes: 'configuracoes' },
+  gruposAbas: { dashboard: 'inicio', reunioes: 'planeamento', crmDashboard: 'comercial', crmOportunidades: 'comercial', crmContas: 'comercial', crmContactos: 'comercial', crmPropostas: 'comercial', crmFollowups: 'comercial', crmInteresses: 'comercial', crmCalls: 'comercial', crmFunil: 'configuracoes', gantt: 'planeamento', projetos: 'planeamento', portefolio: 'planeamento', acompanhamento: 'planeamento', alocacoes: 'equipa', capacidade: 'equipa', feriados: 'equipa', ausencias: 'equipa', dia: 'horas', registo: 'horas', analise: 'horas', orcprevEstado: 'horas', faturacao: 'faturacao', financeiro: 'faturacao', previsao: 'faturacao', viaturas: 'viaturas', viaturasHistorico: 'viaturas', licencas: 'ativos', recursos: 'configuracoes', tiposTrabalho: 'configuracoes', orcprev: 'configuracoes', definicoes: 'configuracoes' },
   primeiroTabDoGrupo: { inicio: 'dashboard', comercial: 'crmDashboard', planeamento: 'gantt', equipa: 'alocacoes', horas: 'dia', faturacao: 'faturacao', viaturas: 'viaturas', ativos: 'licencas', configuracoes: 'recursos' },
   // "Reuniões" aparece nos submenus de Comercial e de Planeamento (é o mesmo ecrã): fica no grupo de onde se veio, ou no último usado.
   ultimoGrupoReunioes: 'planeamento',
@@ -12825,6 +12826,7 @@ const App = {
     ReservaClientes.ligar();
     ReservaPessoas.ligar();
     Interesses.ligar();
+    Calls.ligar();
     this.ligarHistoricoReservas();
     if (e.reservaProjeto) e.reservaProjeto.addEventListener('change', () => this.preencherAutomaticosReserva());
     if (e.reservaTipoAssociacao) e.reservaTipoAssociacao.addEventListener('change', () => { this.renderFormReservaViatura(); this.preencherAutomaticosReserva(); });

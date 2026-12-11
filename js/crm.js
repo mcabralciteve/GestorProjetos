@@ -31,7 +31,7 @@ const Crm = {
   },
   ABAS: {
     crmDashboard: 'crmDashboardCorpo', crmOportunidades: 'crmOportunidadesCorpo', crmContas: 'crmContasCorpo', crmContactos: 'crmContactosCorpo',
-    crmPropostas: 'crmPropostasCorpo', crmFollowups: 'crmFollowupsCorpo', crmFunil: 'crmFunilCorpo', crmInteresses: 'crmInteressesCorpo'
+    crmPropostas: 'crmPropostasCorpo', crmFollowups: 'crmFollowupsCorpo', crmFunil: 'crmFunilCorpo', crmInteresses: 'crmInteressesCorpo', crmCalls: 'crmCallsCorpo'
   },
   ORIGENS: ['Cliente existente', 'Recomendação', 'Evento / feira', 'Prospeção ativa', 'Candidatura / aviso', 'Parceiro', 'Outro'],
   TIPOS_INTERACAO: { chamada: '📞 Chamada', reuniao: '🤝 Reunião', email: '✉️ Email', visita: '🏢 Visita', outro: '📝 Outro' },
@@ -319,7 +319,8 @@ const Crm = {
       crmPropostas: () => this.renderPropostas(el),
       crmFollowups: () => this.renderFollowups(el),
       crmFunil: () => this.renderFunil(el),
-      crmInteresses: () => Interesses.renderAba()
+      crmInteresses: () => Interesses.renderAba(),
+      crmCalls: () => Calls.renderAba()
     })[aba]();
   },
   renderAtual() {
@@ -1210,7 +1211,8 @@ const Crm = {
   },
 
   // ---------- Ficha da oportunidade ----------
-  abrirOportunidade(id, contaPre) {
+  // pre (só ao criar): { titulo, descricao, origem, tipo_id, call_id, aoCriar(op) } — usado ao confirmar uma empresa numa call (js/calls.js).
+  abrirOportunidade(id, contaPre, pre) {
     const tipos = this.tiposAtivos();
     if (!tipos.length) { App.toast('Define primeiro os tipos de oportunidade em Configurações → Funil CRM.'); return; }
     const op = id ? this.idx.op.get(id) : null;
@@ -1222,6 +1224,8 @@ const Crm = {
       etapa_id: '', titulo: '', descricao: '', valor_estimado: 0, data_prevista_fecho: null,
       responsavel_id: this.meuRecursoId(), origem: '', referencia_giaf: '', motivo_perda_id: null, motivo_perda_notas: '', projeto_id: null
     };
+    if (!op && pre) ['titulo', 'descricao', 'origem', 'call_id'].forEach(k => { if (pre[k]) o[k] = pre[k]; });
+    if (!op && pre && pre.tipo_id && this.idx.tipo.get(pre.tipo_id)) o.tipo_id = pre.tipo_id;
     if (!o.etapa_id) { const e1 = CrmLogica.etapasDoTipo(this.d.etapas, o.tipo_id)[0]; o.etapa_id = e1 ? e1.id : ''; }
     const projNome = op ? this.nomeProjetoDaOp(op) : null;
     const catAtual = op ? CrmLogica.categoriaDe(op, this.idx.etapa) : 'aberta';
@@ -1265,6 +1269,7 @@ const Crm = {
       <label>Descrição <textarea id="opDescricao" rows="3">${escapeHtml(o.descricao || '')}</textarea></label>
       ${this.htmlPrevisaoOp(o)}
       ${projNome ? `<p class="hint" style="margin:6px 0;">🔗 Projeto associado: <b>${escapeHtml(projNome)}</b></p>` : ''}
+      ${o.call_id && typeof Calls !== 'undefined' ? Calls.htmlLigacaoOp(o.call_id) : ''}
       <div class="crm-acoes-form barra-guardar">
         <span id="opMsg" class="calc-line barra-msg" style="color:var(--vermelho);"></span>
         <button class="btn btn-primary" id="opGuardar" data-guardar>${op ? 'Guardar' : 'Criar oportunidade'}</button>
@@ -1336,7 +1341,7 @@ const Crm = {
     }));
 
     this.ligarPrevisaoOp(m, o, op);
-    m.querySelector('#opGuardar').addEventListener('click', () => this.guardarOportunidadeDoForm(op, m));
+    m.querySelector('#opGuardar').addEventListener('click', () => this.guardarOportunidadeDoForm(op, m, op ? null : pre));
     const bProj = m.querySelector('#opCriarProjeto');
     if (bProj) bProj.addEventListener('click', () => { App.fecharModal(); this.criarProjetoDaOportunidade(op.id); });
     const bDel = m.querySelector('#opEliminar');
@@ -1346,7 +1351,7 @@ const Crm = {
     });
     if (op) this.renderSecoesOp(op.id);
   },
-  async guardarOportunidadeDoForm(op, m) {
+  async guardarOportunidadeDoForm(op, m, pre) {
     const msg = m.querySelector('#opMsg');
     const titulo = m.querySelector('#opTitulo').value.trim();
     const contaId = m.querySelector('#opConta').value;
@@ -1369,7 +1374,7 @@ const Crm = {
     const refTexto = m.querySelector('#opRefGiaf').value.trim();
     const refGiaf = refTexto ? CrmLogica.baseRefProposta(refTexto) : '';
     if (refTexto && !refGiaf) { msg.textContent = 'A referência GIAF tem o formato AAAA/NNN (ex.: 2026/829).'; return; }
-    const base = op || { id: null };
+    const base = op || { id: null, call_id: (pre && pre.call_id) || null };
     const novo = Object.assign({}, base, {
       conta_id: contaId, contacto_id: m.querySelector('#opContacto').value || null, tipo_id: tipoId, etapa_id: etapaGravar.id, titulo,
       descricao: m.querySelector('#opDescricao').value.trim(), valor_estimado: Number(m.querySelector('#opValor').value) || 0,
@@ -1423,7 +1428,10 @@ const Crm = {
         entretanto.forEach(([id, valor]) => { const c = this.corpo().querySelector('#' + id); if (c) { c.value = valor; App._modalSujo = true; this.corpo().querySelector('.barra-guardar').classList.add('form-alterado'); } });
         repor();
       }
-      else { this.abrirOportunidade(gravada.id); App.toast('Oportunidade criada.'); }
+      else {
+        if (pre && pre.aoCriar) { try { await pre.aoCriar(gravada); } catch (e) { console.error(e); App.toast('Oportunidade criada, mas não foi possível ligá-la à call: ' + (e.message || e)); } }
+        this.abrirOportunidade(gravada.id); App.toast('Oportunidade criada.');
+      }
       if (vaiGanhar) setTimeout(() => this.moverEtapa(gravada.id, etapaId), 0);   // pede o comprovativo do ganho
     } catch (err) { this.avisoErro(err); }
   },

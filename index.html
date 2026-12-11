@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Sora:wght@600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=20261210a">
+<link rel="stylesheet" href="css/style.css?v=20261211a">
 <script>
   // Aplica o tema guardado antes da primeira pintura da página, para não haver um "flash" do
   // tema claro antes do resto da app carregar.
@@ -108,6 +108,7 @@
     <button class="tab-btn" data-tab="crmPropostas">Propostas</button>
     <button class="tab-btn" data-tab="crmFollowups">Follow-ups</button>
     <button class="tab-btn" data-tab="crmInteresses">Interesses I&amp;D</button>
+    <button class="tab-btn" data-tab="crmCalls">Calls I&amp;D</button>
     <button class="tab-btn" data-tab="reunioes">Reuniões</button>
   </div>
   <div class="tabs-grupo" data-grupo="planeamento">
@@ -703,6 +704,13 @@
     <div class="pagina-head"><h2>💡 Interesses de I&amp;D</h2></div>
     <p class="pagina-sub">Empresas que mostraram vontade de fazer I&amp;D, ou que têm uma necessidade e só investem com financiamento. Classificadas por temas, para quando abrir uma call sabermos quem pode encaixar. Qualquer pessoa pode registar um interesse (cartão "Interesses de I&amp;D" no Início).</p>
     <div id="crmInteressesCorpo"></div>
+  </div>
+</section>
+<section class="tab-panel" id="tab-crmCalls">
+  <div class="pagina">
+    <div class="pagina-head"><h2>📣 Calls de financiamento</h2></div>
+    <p class="pagina-sub">Avisos e concursos de I&amp;D, nacionais e europeus. Ao registar uma call, o radar mostra que empresas com interesses de I&amp;D podem encaixar (e porquê), para as contactarmos e propormos a candidatura com o CITEVE.</p>
+    <div id="crmCallsCorpo"></div>
   </div>
 </section>
 <section class="tab-panel" id="tab-crmFunil">
@@ -1560,9 +1568,11 @@
 <script src="js/analise-financeira.js?v=20261130a"></script>
 <script src="js/crm-logica.js?v=20261209b"></script>
 <script src="js/crm-so-ver.js?v=20261209a"></script>
-<script src="js/crm.js?v=20261210a"></script>
+<script src="js/crm.js?v=20261211a"></script>
 <script src="js/interesses-logica.js?v=20261210a"></script>
-<script src="js/interesses.js?v=20261210b"></script>
+<script src="js/interesses.js?v=20261211a"></script>
+<script src="js/calls-logica.js?v=20261211a"></script>
+<script src="js/calls.js?v=20261211a"></script>
 <script src="js/orcamento-logica.js?v=20261010a"></script>
 <script src="js/orcamento-export.js?v=20261012a"></script>
 <script src="js/orcamento-word.js?v=20261011b"></script>
@@ -1591,6 +1601,6 @@
 <script src="js/reunioes.js?v=20261203b"></script>
 <script src="js/licencas-logica.js?v=20261116a"></script>
 <script src="js/licencas.js?v=20261203a"></script>
-<script src="js/app.js?v=20261210a"></script>
+<script src="js/app.js?v=20261211a"></script>
 </body>
 </html>

@@ -95,6 +95,7 @@ const Interesses = {
     App.renderNotificacoes();
     if (App.abaAtiva === 'dashboard') App.renderDashboard();
     if (App.abaAtiva === 'crmInteresses') this.renderAba();
+    if (App.abaAtiva === 'crmCalls' && typeof Calls !== 'undefined' && Calls.carregado) Calls.renderAba();
     const sec = document.getElementById('ctSecIntId');
     if (sec && sec.dataset.conta) this.secConta(sec, sec.dataset.conta);
   },
@@ -146,6 +147,8 @@ const Interesses = {
     Crm.abrir(titulo, '<p class="hint" style="padding:12px 0;">A preparar…</p>', true,
       id ? { chave: 'interesse:' + id, rotulo: titulo, reabrir: () => this.abrir(id) } : null);
     await this.carregarContas();
+    // Quem tem CRM vê, no interesse, as calls que lhe encaixam (js/calls.js).
+    if (id && Crm.podeVer()) { try { await Calls.carregar(); } catch (e) { /* sem calls: o resto funciona */ } }
     const corpo = Crm.corpo();
     if (!corpo.querySelector('p.hint') || App.els.modalTitulo.textContent !== titulo) return;   // a pessoa já abriu outra coisa
     corpo.innerHTML = this.htmlForm(i);
@@ -201,6 +204,7 @@ const Interesses = {
         ${crm ? `<label>Oportunidade ligada <select data-if="oportunidade_id"${dis}></select></label>` : '<span></span>'}
       </div>
       <label>Notas <textarea data-if="notas" rows="2"${dis}>${escapeHtml(i.notas || '')}</textarea></label>
+      ${i.id && typeof Calls !== 'undefined' ? Calls.htmlCallsDoInteresse(i) : ''}
       ${i.id ? `<p class="hint">Registado por ${escapeHtml(this.nomePessoa(i.criado_por))} em ${this.data(String(i.criado_em || '').slice(0, 10))}.</p>` : ''}
       ${so ? '' : `<div class="crm-acoes-form barra-guardar">
         <span data-int-msg class="calc-line barra-msg" style="color:var(--vermelho);"></span>
